@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSets, ROW_FETCH_LIMIT } from '../../src/lib/api.js';
+
+const userId = 'a'.repeat(32);
+const setId = 'b'.repeat(32);
+
+function inspect(path) {
+  const url = new URL(path, 'https://example.service-now.com');
+  assert.equal(url.searchParams.get('sysparm_exclude_reference_link'), 'true');
+  return [url.pathname, Object.fromEntries(url.searchParams)];
+}
+
+test('resolves only the signed-in user preference and requires a sys_id value', async () => {
+  assert.equal(await loadCurrentUpdateSetId(async (path) => {
+    assert.deepEqual(inspect(path), ['/api/now/table/sys_user_preference', {
+      sysparm_display_value: 'false',
+      sysparm_exclude_reference_link: 'true',
+      sysparm_query: 'name=sys_update_set^user=' + userId + '^ORDERBYDESCsys_updated_on',
+      sysparm_fields: 'value',
+      sysparm_limit: '1'
+    }]);
+    return { result: [{ value: ' ' + setId + ' ' }] };
+  }, userId), setId);
+
+  await assert.rejects(loadCurrentUpdateSetId(assert.fail, ''), /signed-in/);
+  for (const result of [[], [{ value: '' }], [{ value: 'Default' }]]) {
+    await assert.rejects(loadCurrentUpdateSetId(async () => ({ result }), userId), /No readable/);
+  }
+});
+
+test('propagates preference ACL errors for diagnosis', async () => {
+  await assert.rejects(loadCurrentUpdateSetId(async () => {
+    throw new Error('ServiceNow returned HTTP 403.');
+  }, userId), /HTTP 403/);
+});
+
+test('reads update set metadata and uses the ID when there is no name', async () => {
+  assert.deepEqual(await loadUpdateSetInfo(async (path) => {
+    assert.deepEqual(inspect(path), ['/api/now/table/sys_update_set/' + setId, {
+      sysparm_display_value: 'false',
+      sysparm_exclude_reference_link: 'true',
+      sysparm_fields: 'name,state,application'
+    }]);
+    return { result: { name: 'My update set' } };
+  }, setId), { name: 'My update set' });
+  assert.deepEqual(await loadUpdateSetInfo(async () => ({}), setId), { name: setId });
+  await assert.rejects(loadUpdateSetInfo(assert.fail, 'invalid'), /Invalid update set ID/);
+});
+
+test('keeps the source artifact query and flags possible truncation at the cap', async () => {
+  assert.equal(ROW_FETCH_LIMIT, 10000);
+  const records = Array(ROW_FETCH_LIMIT).fill({ type: 'Business Rule' });
+  assert.deepEqual(await loadArtifacts(async (path) => {
+    assert.deepEqual(inspect(path), ['/api/now/table/sys_update_xml', {
+      sysparm_display_value: 'true',
+      sysparm_exclude_reference_link: 'true',
+      sysparm_no_count: 'true',
+      sysparm_limit: '10000',
+      sysparm_query: 'update_set=' + setId + '^action!=DELETE^ORDERBYtype^ORDERBYtarget_name',
+      sysparm_fields: 'sys_id,type,target_name,name,action'
+    }]);
+    return { result: records };
+  }, setId), { records, truncated: true });
+  assert.deepEqual(await loadArtifacts(async () => ({ result: null }), setId), {
+    records: [], truncated: false
+  });
+  await assert.rejects(loadArtifacts(assert.fail, 'invalid'), /Invalid update set ID/);
+});
+
+test('lists only in-progress top-level Global sets through the source query', async () => {
+  const payload = await loadUpdateSets(async (path) => {
+    const [pathname, params] = inspect(path);
+    assert.equal(pathname, '/api/now/table/sys_update_set');
+    assert.equal(params.sysparm_query,
+      'application=global^state=in progress^parent=NULL^base_update_set=NULL^ORDERBYname');
+    assert.equal(params.sysparm_limit, String(ROW_FETCH_LIMIT));
+    return { result: [
+      { sys_id: setId, name: ' Zulu ' },
+      { sys_id: userId, name: 'Alpha' },
+      { sys_id: 'bad', name: 'Invalid' }
+    ] };
+  });
+  assert.deepEqual(payload, {
+    updateSets: [{ sysId: userId, name: 'Alpha' }, { sysId: setId, name: 'Zulu' }],
+    truncated: false
+  });
+});
+
+test('manager resolves the current scope from a set outside the listing and retains application IDs', async () => {
+  const { loadManagerSets } = await import('../../src/lib/api.js');
+  const scopeId = 'c'.repeat(32);
+  const listing = await loadManagerSets(async (path) => {
+    const [table] = inspect(path);
+    if (table.endsWith('/sys_update_set')) return { result: [] };
+    if (table.endsWith('/sys_user/' + userId)) return { result: { user_name: 'developer' } };
+    if (table.endsWith('/sys_user_preference')) return { result: [{ value: setId }] };
+    assert.equal(table, '/api/now/table/sys_update_set/' + setId);
+    return { result: {
+      sys_id: { value: setId },
+      state: { value: 'in progress', display_value: 'In progress' },
+      name: { value: 'Work in progress' },
+      application: { value: scopeId, display_value: 'My Application' },
+      parent: { value: null, display_value: '' }
+    } };
+  }, userId);
+  assert.equal(listing.currentId, setId);
+  assert.equal(listing.currentScope, scopeId);
+  assert.equal(listing.userName, 'developer');
+  assert.equal(listing.updateSets[0].scope, 'My Application');
+  assert.equal(listing.updateSets[0].parent, '');
+});
+
+test('manager counts all customer updates and keeps deleted updates in paginated contents', async () => {
+  const { loadManagerContents, loadManagerCounts, MANAGER_PAGE_SIZE } = await import('../../src/lib/api.js');
+  const emptySetId = 'd'.repeat(32);
+  const counts = await loadManagerCounts(async (path) => {
+    const url = new URL(path, 'https://example.service-now.com');
+    assert.equal(url.pathname, '/api/now/stats/sys_update_xml');
+    assert.equal(url.searchParams.get('sysparm_query'), 'update_setIN' + setId + ',' + emptySetId);
+    return { result: [{ stats: { count: '1' }, groupby_fields: [{ field: 'update_set', value: setId }] }] };
+  }, [setId, emptySetId]);
+  assert.deepEqual(counts, { [setId]: 1, [emptySetId]: 0 });
+
+  const deleted = { action: 'DELETE' };
+  const contents = await loadManagerContents(async (path) => {
+    const [table, params] = inspect(path);
+    assert.equal(table, '/api/now/table/sys_update_xml');
+    assert.equal(params.sysparm_offset, String(MANAGER_PAGE_SIZE));
+    assert.equal(params.sysparm_query, 'update_set=' + setId + '^ORDERBYDESCsys_updated_on^ORDERBYsys_id');
+    return { result: Array(MANAGER_PAGE_SIZE + 1).fill(deleted) };
+  }, setId, MANAGER_PAGE_SIZE);
+  assert.equal(contents.more, true);
+  assert.deepEqual(contents.records, Array(MANAGER_PAGE_SIZE).fill(deleted));
+});
+
+test('content search stays scoped to the current set and limits large result lists', async () => {
+  const { searchArtifactContents, FILE_SEARCH_LIMIT } = await import('../../src/lib/api.js');
+  const term = 'state = "ready" & enabled';
+  const record = { sys_id: setId, payload: term };
+  const result = await searchArtifactContents(async (path) => {
+    const [table, params] = inspect(path);
+    assert.equal(table, '/api/now/table/sys_update_xml');
+    assert.equal(params.sysparm_query, 'update_set=' + setId + '^action!=DELETE^payloadCONTAINS' + term +
+      '^ORDERBYtype^ORDERBYtarget_name^ORDERBYsys_id');
+    assert.equal(params.sysparm_limit, String(FILE_SEARCH_LIMIT + 1));
+    return { result: Array(FILE_SEARCH_LIMIT + 1).fill(record) };
+  }, setId, term);
+  assert.equal(result.records.length, FILE_SEARCH_LIMIT);
+  assert.equal(result.truncated, true);
+
+  const unused = () => assert.fail('Invalid terms must never reach ServiceNow');
+  await assert.rejects(searchArtifactContents(unused, setId, 'test^ORnameLIKEfoo'), /without carets/);
+  await assert.rejects(searchArtifactContents(unused, 'invalid', 'test'), /Invalid update set ID/);
+});

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide" xmlns:j2="null" xmlns:g2="null">
+<!-- Choose the type of file to create. Opened by the "+" button of the GUSS page
+     in its "Add new file" dialog (in a frame), which sends the list of types
+     with postMessage. The chosen type goes back the same way and GUSS opens a
+     new record tab for it. On its own, the page only says where to use it. -->
+<style>
+    html, body { margin: 0; padding: 0; background: #fff; }
+    .guss-add { --ink: #111827; --text: #374151; --muted: #6b7480; --line: #e5e8ec; --soft: #f6f7f9; --accent: #2563eb; --accent-ink: #1d4ed8;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--text);
+        font-size: 14px; line-height: 1.5; max-width: 720px; margin: 0 auto; padding: 32px 24px 40px; box-sizing: border-box; }
+    .guss-add *, .guss-add *::before, .guss-add *::after { box-sizing: border-box; }
+    .guss-add [hidden] { display: none !important; }
+    html.guss-in-modal, html.guss-in-modal body { overflow: hidden; }
+    html.guss-in-modal .guss-add { max-width: none; padding: 16px 24px 24px; }
+    .guss-add-hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+    .guss-add-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .guss-add-item { appearance: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px;
+        border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; text-align: left; cursor: pointer;
+        transition: border-color 120ms, background 120ms, box-shadow 120ms; }
+    .guss-add-item:hover { border-color: #cfd5dc; background: var(--soft); }
+    .guss-add-item:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); }
+    .guss-add-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+        border-radius: 10px; background: var(--soft); font-size: 18px; line-height: 1; }
+    .guss-add-text { display: flex; flex-direction: column; min-width: 0; }
+    .guss-add-label { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .guss-add-table { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .guss-add-state { text-align: center; padding: 16px 8px 4px; color: var(--text); }
+    .guss-add-state h3 { margin: 0 0 6px; font-size: 18px; font-weight: 650; color: var(--ink); }
+    .guss-add-state p { margin: 0 auto; max-width: 440px; }
+    @media (max-width: 520px) {
+        .guss-add { padding: 20px 16px 28px; }
+        html.guss-in-modal .guss-add { padding: 12px 16px 20px; }
+        .guss-add-list { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { .guss-add-item { transition: none; } }
+</style>
+<div class="guss-add" id="guss_add">
+    <div id="guss_add_choose" hidden="hidden">
+        <p class="guss-add-hint">Choose a type. A new record opens in a tab.</p>
+        <div class="guss-add-list" id="guss_add_list"></div>
+    </div>
+
+    <section class="guss-add-state" id="guss_add_empty" hidden="hidden">
+        <h3>No file types configured</h3>
+        <p>Add types to the global_update_set_studio.create_artifacts system property.</p>
+    </section>
+
+    <section class="guss-add-state" id="guss_add_standalone" hidden="hidden">
+        <h3>Add new file</h3>
+        <p>This page is part of Global Update Set Studio. Open GUSS and use its + button.</p>
+    </section>
+</div>
+</j:jelly>

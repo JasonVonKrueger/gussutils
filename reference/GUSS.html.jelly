@@ -1,0 +1,1017 @@
+<j:jelly xmlns:j="jelly:core" xmlns:g="glide">
+
+<style>
+:root {
+  --bg: #111827;
+  --panel: #1f2937;
+  --panel-2: #0f172a;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --border: #374151;
+  --hover: #243244;
+  --selected: #1e3a5f;
+  --warning-bg: #3f2a12;
+  --warning-border: #7c4a13;
+  --warning-text: #fcd9a3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: Inter, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.guss-app {
+  --guss-sidebar-width: 360px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--guss-sidebar-width) minmax(0, 1fr);
+  height: 100vh;
+}
+
+.guss-sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--guss-sidebar-width) - 5px);
+  width: 10px;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  transition: border-color 0.12s ease;
+}
+
+.guss-sidebar-resizer:hover,
+.guss-sidebar-resizer:focus-visible,
+.guss-resizing .guss-sidebar-resizer {
+  border-color: #6b7280;
+}
+
+.guss-sidebar-resizer::before {
+  content: "";
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  z-index: 1;
+  width: 6px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #4b5563;
+  border-radius: 3px;
+  background-color: #1f2937;
+  background-image: radial-gradient(circle, #9ca3af 1px, transparent 1.4px);
+  background-position: center;
+  background-size: 4px 6px;
+  transition: border-color 0.12s ease;
+}
+
+.guss-sidebar-resizer:hover::before,
+.guss-sidebar-resizer:focus-visible::before,
+.guss-resizing .guss-sidebar-resizer::before {
+  border-color: #6b7280;
+}
+
+.guss-sidebar-resizer:focus-visible {
+  outline: none;
+}
+
+.guss-sidebar-collapsed .guss-sidebar-resizer {
+  display: none;
+}
+
+.guss-resizing,
+.guss-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+.guss-resizing iframe {
+  pointer-events: none;
+}
+
+.guss-sidebar {
+  background: var(--panel-2);
+  overflow: auto;
+  position: relative;
+}
+
+.guss-sidebar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 8px;
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  z-index: 5;
+}
+
+.guss-add-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.guss-add-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Shared dialog for the Add / Open / Search pages: same look as the ECS exception request dialog */
+#guss-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 24, 39, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  z-index: 9999;
+  animation: guss-dialog-fade 160ms ease-out;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+#guss-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 32px);
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(17, 24, 39, 0.28), 0 2px 8px rgba(17, 24, 39, 0.12);
+  animation: guss-dialog-rise 200ms cubic-bezier(.2, .8, .2, 1);
+}
+
+#guss-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 14px 24px;
+  border-bottom: 1px solid #eceff3;
+}
+
+.guss-dialog-eyebrow {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #6b7480;
+}
+
+#guss-dialog-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 650;
+  color: #111827;
+}
+
+#guss-dialog-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5563;
+  font-size: 22px;
+  line-height: 36px;
+  cursor: pointer;
+}
+
+#guss-dialog-close:hover {
+  background: #f1f3f6;
+  color: #111827;
+}
+
+#guss-dialog-close:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+#guss-dialog-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.guss-dialog-frame {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: 0;
+  transition: height 160ms ease;
+}
+
+.guss-dialog-frame-fixed {
+  height: min(520px, calc(100vh - 140px));
+}
+
+#guss-dialog-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #fff;
+  color: #6b7480;
+  font-size: 14px;
+}
+
+#guss-dialog-loading i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #dbe1e8;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: guss-dialog-spin 800ms linear infinite;
+}
+
+@keyframes guss-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes guss-dialog-rise { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes guss-dialog-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 560px) {
+  #guss-dialog-overlay { padding: 8px; }
+  #guss-dialog { max-height: calc(100vh - 16px); border-radius: 12px; }
+  #guss-dialog-header { padding: 16px 12px 12px 18px; }
+  #guss-dialog-title { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #guss-dialog-overlay, #guss-dialog, .guss-dialog-frame { animation: none; transition: none; }
+}
+
+.guss-main {
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  min-width: 0;
+  min-height: 0;
+}
+
+.guss-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.guss-title {
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.guss-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.guss-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.guss-meta-link {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.guss-meta-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.guss-btn {
+  border: 1px solid var(--border);
+  background: #0b1220;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.guss-btn:hover {
+  background: #172033;
+}
+
+.guss-workspace {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.guss-tabs {
+  display: flex;
+  /* align-items: flex-end; */
+  gap: 2px;
+  padding: 0;
+  border-bottom: 1px solid #bcc7d5;
+  background: #dde4ec;
+  overflow-x: auto;
+}
+
+.guss-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  padding: 16px 14px 13px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-top-left-radius: 14px;
+  border-top-right-radius: 14px;
+  background: #d5dde7;
+  color: #5b6f87;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  position: relative;
+  top: -1px;
+}
+
+.guss-tab.active {
+  background: #ffffff;
+  color: #0f4f79;
+  border-color: #b8c5d4;
+  box-shadow: inset 0 3px 0 #1ea6ff;
+}
+
+.guss-tab-label {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guss-tab-close {
+  color: #8a99ac;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 12px;
+  margin-left: 2px;
+}
+
+/* Unsaved changes: the close button shows a dot until hovered */
+.guss-tab-dirty .guss-tab-close {
+  font-size: 0;
+}
+
+.guss-tab-dirty .guss-tab-close::after {
+  content: "●";
+  font-size: 12px;
+  color: #d97706;
+}
+
+.guss-tab-dirty:hover .guss-tab-close {
+  font-size: 22px;
+}
+
+.guss-tab-dirty:hover .guss-tab-close::after {
+  content: none;
+}
+
+.guss-viewer {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.guss-tab-pane {
+  height: 100%;
+}
+
+.guss-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.guss-empty {
+  height: 100%;
+  padding: 16px;
+  overflow: auto;
+}
+
+.guss-empty-intro {
+  text-align: center;
+  margin-bottom: 120px; /* sits ~60px above center in the flex-centered empty state */
+}
+
+.guss-empty-title {
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  color: #e5e7eb;
+  letter-spacing: 1px;
+}
+
+.guss-empty-subtitle {
+  margin-top: 12px;
+  font-size: 20px;
+  color: #9ca3af;
+}
+
+.guss-empty-divider {
+  width: 220px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  margin: 16px auto 0;
+}
+
+.guss-empty-meta {
+  margin: 16px auto 0;
+  display: grid;
+  grid-template-columns: 150px minmax(280px, 1fr);
+  gap: 12px 16px;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 920px);
+  max-width: 920px;
+}
+
+.guss-empty-label {
+  font-size: 18px;
+  color: #cbd5e1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.guss-empty-value {
+  font-size: 18px;
+  color: #cbd5e1;
+  text-align: left;
+}
+
+.guss-empty-note {
+  display: block;
+  width: min(100%, 600px);
+  margin: 20px auto 0;
+  padding: 12px 20px;
+  border-radius: 10px;
+  border: 1px solid rgba(20, 184, 166, 0.45);
+  background: rgba(13, 148, 136, 0.18);
+  color: #99f6e4;
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.guss-empty-select {
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 4px;
+  border: 1px solid #94a3b8;
+  background: linear-gradient(180deg, #ffffff 0%, #eef3f8 100%);
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 500;
+  box-shadow:
+    0 8px 20px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.guss-empty-select:focus {
+  outline: none;
+  border-color: #60a5fa;
+  box-shadow:
+    0 0 0 3px rgba(59, 130, 246, 0.25),
+    0 8px 20px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.guss-empty-select:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.guss-empty-action-cell {
+  width: min(100%, 920px);
+  max-width: 920px;
+  margin: 12px auto 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.guss-empty-action {
+  padding: 8px 12px;
+  border: 1px solid #60a5fa;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+.guss-empty-action:hover {
+  background: linear-gradient(180deg, #bfdbfe 0%, #93c5fd 100%);
+}
+
+.guss-loading-wrap {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guss-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: #cbd5e1;
+}
+
+.guss-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 4px solid rgba(148, 163, 184, 0.28);
+  border-top-color: #93c5fd;
+  animation: guss-spin 0.9s linear infinite;
+}
+
+.guss-loading-text {
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: #94a3b8;
+}
+
+@keyframes guss-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.guss-panel {
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.guss-muted {
+  color: var(--muted);
+}
+
+.guss-notice {
+  margin: 8px 12px 0;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  display: none;
+}
+
+.guss-section-title {
+  padding: 12px 12px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#guss-collapse-btn.guss-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  box-sizing: border-box;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #1b1b1b;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#guss-collapse-btn.guss-collapse-btn:hover {
+  background: #242424;
+}
+
+/* Collapsed sidebar: a narrow rail showing only the expand button */
+.guss-app.guss-sidebar-collapsed {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
+.guss-sidebar-collapsed .guss-sidebar {
+  overflow: hidden;
+}
+
+.guss-sidebar-vertical-title {
+  display: none;
+  writing-mode: vertical-rl;
+  margin: 16px auto 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.guss-sidebar-collapsed .guss-sidebar-vertical-title {
+  display: block;
+}
+
+.guss-sidebar-collapsed .guss-sidebar-head {
+  justify-content: center;
+  padding: 12px 0 8px;
+}
+
+.guss-sidebar-collapsed .guss-section-title,
+.guss-sidebar-collapsed #guss-add-btn,
+.guss-sidebar-collapsed #guss-open-btn,
+.guss-sidebar-collapsed #guss-search-btn,
+.guss-sidebar-collapsed .guss-notice,
+.guss-sidebar-collapsed .guss-tree {
+  display: none !important;
+}
+
+.guss-sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.guss-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 16px;
+}
+
+.guss-node {
+  margin: 1px 0;
+}
+
+.guss-node-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.guss-node-row:hover {
+  background: var(--hover);
+}
+
+.guss-node-row.guss-selected {
+  background: var(--selected);
+}
+
+.guss-caret {
+  width: 10px;
+  color: var(--muted);
+  flex: 0 0 10px;
+  text-align: center;
+}
+
+.guss-name {
+  flex: 1;
+  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* File also captured in another open update set */
+.guss-other-sets {
+  flex: 0 0 auto;
+  color: #f59e0b;
+  font-size: 11px;
+  cursor: help;
+  white-space: nowrap;
+}
+
+.guss-meta-warn {
+  color: #f59e0b;
+}
+
+.guss-children {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 22px;
+}
+
+.guss-file-icon {
+  color: #93c5fd;
+}
+
+.guss-folder-icon {
+  color: #fbbf24;
+}
+
+#guss-open-btn.guss-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  box-sizing: border-box;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #1b1b1b;
+  color: #ffffff;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#guss-open-btn.guss-open-btn:hover {
+  background: #242424;
+}
+
+#guss-open-btn .guss-open-icon {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+}
+
+#guss-search-btn.guss-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  box-sizing: border-box;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #1b1b1b;
+  color: #ffffff;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#guss-search-btn.guss-search-btn:hover {
+  background: #242424;
+}
+
+#guss-search-btn .guss-search-icon {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+}
+
+#guss-add-btn.guss-new-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  box-sizing: border-box;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #1b1b1b;
+  color: #ffffff;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#guss-add-btn.guss-new-btn:hover {
+  background: #242424;
+}
+
+#guss-add-btn .guss-new-icon {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 600;
+}
+/* Light theme. The default styles above are the dark theme. */
+html[data-guss-theme="light"] {
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --panel-2: #eef1f5;
+  --text: #1f2937;
+  --muted: #5b6675;
+  --border: #d3d9e1;
+  --hover: #e2e8f0;
+  --selected: #dbeafe;
+  --warning-bg: #fef3c7;
+  --warning-border: #e9b949;
+  --warning-text: #7a4a00;
+}
+
+html[data-guss-theme="light"] .guss-btn,
+html[data-guss-theme="light"] .guss-panel {
+  background: #ffffff;
+}
+
+html[data-guss-theme="light"] .guss-btn:hover {
+  background: #e8edf3;
+}
+
+html[data-guss-theme="light"] #guss-collapse-btn.guss-collapse-btn,
+html[data-guss-theme="light"] #guss-add-btn.guss-new-btn,
+html[data-guss-theme="light"] #guss-open-btn.guss-open-btn,
+html[data-guss-theme="light"] #guss-search-btn.guss-search-btn {
+  border-color: #c5cdd8;
+  background: #ffffff;
+  color: #1f2937;
+  box-shadow: none;
+}
+
+html[data-guss-theme="light"] #guss-collapse-btn.guss-collapse-btn:hover,
+html[data-guss-theme="light"] #guss-add-btn.guss-new-btn:hover,
+html[data-guss-theme="light"] #guss-open-btn.guss-open-btn:hover,
+html[data-guss-theme="light"] #guss-search-btn.guss-search-btn:hover {
+  background: #e8edf3;
+}
+
+html[data-guss-theme="light"] .guss-sidebar-resizer::before {
+  border-color: #aeb8c5;
+  background-color: #ffffff;
+  background-image: radial-gradient(circle, #64748b 1px, transparent 1.4px);
+}
+
+html[data-guss-theme="light"] .guss-sidebar-resizer:hover,
+html[data-guss-theme="light"] .guss-sidebar-resizer:focus-visible,
+html[data-guss-theme="light"] .guss-resizing .guss-sidebar-resizer,
+html[data-guss-theme="light"] .guss-sidebar-resizer:hover::before,
+html[data-guss-theme="light"] .guss-sidebar-resizer:focus-visible::before,
+html[data-guss-theme="light"] .guss-resizing .guss-sidebar-resizer::before {
+  border-color: #9ca3af;
+}
+
+html[data-guss-theme="light"] .guss-empty-title {
+  color: #1f2937;
+}
+
+html[data-guss-theme="light"] .guss-empty-subtitle,
+html[data-guss-theme="light"] .guss-loading-text {
+  color: #5b6675;
+}
+
+html[data-guss-theme="light"] .guss-empty-divider {
+  background: linear-gradient(90deg, transparent, rgba(31, 41, 55, 0.35), transparent);
+}
+
+html[data-guss-theme="light"] .guss-empty-label,
+html[data-guss-theme="light"] .guss-empty-value,
+html[data-guss-theme="light"] .guss-loading {
+  color: #374151;
+}
+
+html[data-guss-theme="light"] .guss-empty-note {
+  border-color: rgba(13, 148, 136, 0.45);
+  background: rgba(13, 148, 136, 0.1);
+  color: #115e59;
+}
+
+html[data-guss-theme="light"] .guss-empty-select {
+  border-color: #b6c0cd;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html[data-guss-theme="light"] .guss-spinner {
+  border-color: rgba(100, 116, 139, 0.28);
+  border-top-color: #2563eb;
+}
+
+html[data-guss-theme="light"] .guss-file-icon {
+  color: #2563eb;
+}
+
+html[data-guss-theme="light"] .guss-folder-icon {
+  color: #b45309;
+}
+
+html[data-guss-theme="light"] .guss-other-sets,
+html[data-guss-theme="light"] .guss-meta-warn {
+  color: #b45309;
+}
+</style>
+
+<!-- Server-provided context, handed off to Client Script as inert JSON data.
+     No executable JavaScript lives in this HTML field anymore — this is a
+     data island only. Client Script reads and parses it on load.
+     JSON.stringify() (Rhino's built-in) does the escaping here rather than
+     a hand-rolled .replace() chain, since the create_artifacts property
+     value is itself JSON text full of quotes that must round-trip safely. -->
+<script id="guss-context-data" type="application/json">
+{
+  "updateSetId": $[JSON.stringify(gs.getPreference('sys_update_set'))],
+  "userToken": $[JSON.stringify(gs.getSessionToken())],
+  "createArtifactsJson": $[JSON.stringify(gs.getProperty('global_update_set_studio.create_artifacts'))]
+}
+</script>
+
+<div id="guss-dialog-overlay">
+  <div id="guss-dialog" role="dialog" aria-modal="true" aria-labelledby="guss-dialog-title">
+    <div id="guss-dialog-header">
+      <div>
+        <p class="guss-dialog-eyebrow">Global Update Set Studio</p>
+        <h2 id="guss-dialog-title"></h2>
+      </div>
+      <button id="guss-dialog-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div id="guss-dialog-body">
+      <div id="guss-dialog-loading" role="status"><i></i>Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div id="guss-app" class="guss-app">
+  <aside class="guss-sidebar">
+    <div class="guss-sidebar-head">
+      <div class="guss-section-title">Update Set Files</div>
+
+		<div class="guss-sidebar-actions">
+			<button id="guss-collapse-btn" class="guss-collapse-btn" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">«</button>
+			<button id="guss-add-btn" class="guss-add-btn guss-new-btn" type="button" aria-label="Add new artifact"><span class="guss-new-icon">+</span></button>
+			<button id="guss-open-btn" class="guss-open-btn" type="button" aria-label="Open update set"><span class="guss-open-icon">📂</span></button>
+			<button id="guss-search-btn" class="guss-search-btn" type="button" aria-label="Search"><span class="guss-search-icon">🔍</span></button>
+		</div>
+    </div>
+    <div class="guss-sidebar-vertical-title" aria-hidden="true">Global Update Set Studio</div>
+    <div id="guss-notice" class="guss-notice"></div>
+    <ul id="guss-tree" class="guss-tree"></ul>
+  </aside>
+  <div id="guss-sidebar-resizer" class="guss-sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize. Double-click to reset." tabindex="0"></div>
+
+  <main class="guss-main">
+    <div class="guss-topbar">
+      <div class="guss-title"><!-- This space intentionally left blank --></div>
+      <div class="guss-topbar-actions">
+        <span id="guss-meta" class="guss-meta">Loading current update set...</span>
+        <button id="guss-theme-toggle" class="guss-btn" type="button">Light theme</button>
+        <button id="guss-reload" class="guss-btn" type="button">Reload</button>
+      </div>
+    </div>
+    <section class="guss-workspace">
+      <div id="guss-tabs" class="guss-tabs"></div>
+      <div id="guss-viewer" class="guss-viewer"></div>
+    </section>
+  </main>
+</div>
+
+</j:jelly>
+

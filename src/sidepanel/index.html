@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Global Update Set Studio</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <details id="panel-menu">
+        <summary aria-label="GUSS menu" title="GUSS menu">
+          <span class="menu-icon" aria-hidden="true"></span>
+        </summary>
+        <div class="menu-items">
+          <button type="button" disabled>New file</button>
+          <button type="button" disabled>Local update sets</button>
+          <button id="create-update-set" type="button">Create new update set</button>
+          <button id="manage-update-sets" type="button">Update set manager</button>
+          <button id="pick-update-set" type="button">Change update set</button>
+          <hr>
+          <button id="about-button" type="button">About</button>
+        </div>
+      </details>
+      <h1>GUSS</h1>
+      <form id="quick-file-search" role="search" aria-label="Current update set">
+        <button id="search-files" class="icon-button" type="submit" aria-label="Search current update set"
+          title="Search current update set" aria-haspopup="dialog" disabled>
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.25" stroke="currentColor" stroke-width="1.75"/>
+            <path d="m12.5 12.5 4 4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <input id="quick-file-query" type="search" placeholder="Search files…"
+          aria-label="Search current update set files" autocomplete="off" maxlength="200" disabled>
+      </form>
+    </div>
+  </header>
+  <main>
+    <div id="set-heading" hidden>
+      <h2 id="set-name"></h2>
+      <button id="open-set" type="button" aria-label="Open update set" title="Open update set">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 12 12 4M5 4h7v7" stroke="currentColor" stroke-width="2.25"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <p id="meta" role="status"></p>
+    <p id="notice" role="status" hidden></p>
+    <button id="reconnect" type="button" hidden>Open ServiceNow home</button>
+    <ul id="tree" aria-label="Update set files"></ul>
+  </main>
+  <dialog id="file-search-dialog" aria-labelledby="file-search-title">
+    <div class="file-search-heading">
+      <h2 id="file-search-title">Search update set</h2>
+      <form method="dialog">
+        <button class="icon-button" type="submit" aria-label="Close search">×</button>
+      </form>
+    </div>
+    <p id="file-search-set"></p>
+    <div class="file-search-controls">
+      <input id="file-search-input" type="search" autocomplete="off" maxlength="200"
+        aria-label="Search update set files" placeholder="Search files…" autofocus>
+      <select id="file-search-mode" aria-label="Search by">
+        <option value="name">Name or type</option>
+        <option value="content">File contents</option>
+      </select>
+    </div>
+    <p id="file-search-status" role="status"></p>
+    <ul id="file-search-results" aria-label="Search results"></ul>
+  </dialog>
+</body>
+</html>

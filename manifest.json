@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Global Update Set Studio",
+  "version": "0.1.0",
+  "description": "Browse the current ServiceNow update set and open its records.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage", "tabs"],
+  "host_permissions": ["https://*.service-now.com/*"],
+  "action": { "default_title": "Open Global Update Set Studio" },
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "side_panel": { "default_path": "src/sidepanel/index.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.service-now.com/*"],
+      "js": ["src/content/page-probe.js"],
+      "world": "MAIN",
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*.service-now.com/*"],
+      "js": ["src/content/bridge.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ]
+}

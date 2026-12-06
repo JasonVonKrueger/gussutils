@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update set manager · GUSS</title>
+  <link rel="stylesheet" href="update-set-manager.css">
+  <script type="module" src="update-set-manager.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Update set manager</h1>
+    <div class="actions">
+      <button id="theme" type="button" aria-label="Toggle color theme" title="Toggle color theme">◐</button>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="close" type="button" aria-label="Close manager" title="Close manager">×</button>
+    </div>
+  </header>
+  <div class="toolbar">
+    <label for="scope">Scope <select id="scope"><option value="current">Current scope</option><option value="all">All scopes</option></select></label>
+    <div class="actions">
+      <button id="default-set" type="button" disabled>Use default set</button>
+      <button id="new-set" class="primary" type="button">+ New update set</button>
+    </div>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <main>
+    <aside aria-label="Browse update sets">
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search update sets" aria-label="Search update sets">
+        <div class="actions" id="states" role="group" aria-label="Filter by state">
+          <button type="button" data-state="in progress" aria-pressed="true">In progress</button>
+          <button type="button" data-state="complete" aria-pressed="false">Complete</button>
+          <button type="button" data-state="all" aria-pressed="false">All</button>
+          <button type="button" id="mine" aria-pressed="false" disabled>Mine</button>
+        </div>
+        <p id="status" role="status">Loading update sets…</p>
+      </div>
+      <ul id="sets" aria-label="Update sets"></ul>
+      <div id="list-pages" class="pagination" hidden>
+        <button id="previous" type="button">Previous</button>
+        <button id="next" type="button">Next</button>
+      </div>
+    </aside>
+    <section class="workspace" aria-label="Selected update set">
+      <p id="empty" role="status">Select an update set to see its details.</p>
+      <div id="selection" hidden>
+        <div class="record-heading"><h2 id="name"></h2><span id="state" class="badge"></span></div>
+        <p id="context"></p>
+        <div class="actions record-actions">
+          <button id="make-current" class="primary" type="button"></button>
+          <button id="open-record" type="button">Open record ↗</button>
+        </div>
+        <div class="views" role="group" aria-label="Update set view">
+          <button id="details-button" type="button" aria-pressed="true">Details</button>
+          <button id="contents-button" type="button" aria-pressed="false">Contents <span id="count" class="badge" hidden></span></button>
+        </div>
+        <dl id="details" class="card">
+          <div><dt>Scope</dt><dd id="application"></dd></div>
+          <div><dt>Parent</dt><dd id="parent"></dd></div>
+          <div><dt>Created by</dt><dd id="creator"></dd></div>
+          <div><dt>Updated</dt><dd id="updated"></dd></div>
+          <div class="description"><dt>Description</dt><dd id="description"></dd></div>
+        </dl>
+        <div id="contents" hidden>
+          <p id="contents-status" role="status"></p>
+          <ul id="records" aria-label="Customer updates"></ul>
+          <div id="record-pages" class="pagination" hidden>
+            <button id="records-previous" type="button">Previous</button>
+            <button id="records-next" type="button">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

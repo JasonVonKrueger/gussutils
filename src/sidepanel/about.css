@@ -1,0 +1,16 @@
+.about {
+  margin: 16px;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.about h1 { font-size: 22px; }
+.about p { color: var(--muted); }
+.about button {
+  margin-top: 20px;
+  padding: 5px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
