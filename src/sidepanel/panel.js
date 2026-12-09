@@ -1,5 +1,5 @@
 import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, ROW_FETCH_LIMIT } from '../lib/api.js';
-import { buildTree, findTreeFile, normalizeLabel } from '../lib/tree.js';
+import { buildTree, findTreeFile } from '../lib/tree.js';
 import { instanceOrigin } from '../lib/urls.js';
 import { setupFileSearch } from './file-search.js';
 
@@ -8,10 +8,6 @@ const setName = document.querySelector('#set-name');
 const openSet = document.querySelector('#open-set');
 const meta = document.querySelector('#meta');
 const notice = document.querySelector('#notice');
-const overlaps = document.querySelector('#overlaps');
-const overlapStatus = document.querySelector('#overlap-status');
-const overlapDetails = document.querySelector('#overlap-details');
-const overlapFiles = document.querySelector('#overlap-files');
 const reconnect = document.querySelector('#reconnect');
 const tree = document.querySelector('#tree');
 const windowId = (await chrome.windows.getCurrent()).id;
@@ -28,33 +24,43 @@ function showNotice(message) {
   notice.hidden = !message;
 }
 
-async function checkOverlaps(request, updateSetId, requestId) {
+function markOverlap(row, symbol, description) {
+  const badge = document.createElement('span');
+  badge.className = 'overlap-badge';
+  badge.textContent = symbol;
+  badge.title = description;
+  badge.setAttribute('aria-hidden', 'true');
+  row.setAttribute('aria-description', description);
+  row.append(badge);
+}
+
+async function checkOverlaps(request, updateSetId, requestId, nodes, rows) {
+  let status = '';
   try {
     const { files, incomplete } = await loadUpdateSetOverlaps(request, updateSetId);
-    if (requestId !== generation || (!files.length && !incomplete)) return;
-    const count = files.length;
-    const message = count === 1
-      ? '1 customer update also appears in another in-progress Global update set.'
-      : count + ' customer updates also appear in other in-progress Global update sets.';
-    overlapStatus.textContent = [
-      count ? message : '',
-      incomplete ? 'Some customer updates could not be checked for overlap.' : ''
-    ].filter(Boolean).join(' ');
-    overlapFiles.replaceChildren(...files.map(({ record, sets }) => {
-      const item = document.createElement('li');
-      const label = document.createElement('strong');
-      label.textContent = normalizeLabel(record);
-      item.append(label, ' — ' + [...sets.values()].sort((a, b) => a.localeCompare(b)).join(', '));
-      return item;
-    }));
-    overlapDetails.hidden = !count;
-    overlaps.hidden = false;
+    if (requestId !== generation) return;
+    const matches = new Map(files.map(({ record, sets }) => [record.name.trim(), sets]));
+    for (const folder of nodes) {
+      let count = 0;
+      for (const file of folder.children) {
+        const sets = matches.get(file.xmlName);
+        if (!sets) continue;
+        const names = [...sets.values()].sort((a, b) => a.localeCompare(b));
+        markOverlap(rows.get(file), '⚠︎', 'Also in ' + names.join(', '));
+        count++;
+      }
+      if (count) {
+        const description = count === 1 ? '1 file shared with another update set'
+          : count + ' files shared with other update sets';
+        markOverlap(rows.get(folder), '⚠︎ ' + count, description);
+      }
+    }
+    if (incomplete) status = 'Some customer updates could not be checked for overlap.';
   } catch {
     if (requestId !== generation) return;
-    overlapStatus.textContent = 'Could not check for customer updates in other in-progress update sets.';
-    overlapDetails.hidden = true;
-    overlaps.hidden = false;
+    status = 'Could not check for customer updates in other in-progress update sets.';
   }
+  if (status) showNotice([notice.textContent, status].filter(Boolean).join(' '));
 }
 
 async function call(tab, origin, type, fields) {
@@ -84,6 +90,7 @@ function renderNode(node, context) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'row';
+  context.rows.set(node, row);
 
   const caret = document.createElement('span');
   caret.className = 'caret';
@@ -135,7 +142,6 @@ function renderNode(node, context) {
 
 async function load() {
   const requestId = ++generation;
-  overlaps.hidden = true;
   fileSearch.setContext(null);
   let readTabId;
   try {
@@ -175,7 +181,8 @@ async function load() {
     const match = findTreeFile(nodes, tab.pendingUrl || tab.url);
     state.selected = match?.file ?? null;
     if (match) state.folders.add(match.folder.typeName);
-    const context = { tab, origin, key: setKey, state };
+    const rows = new Map();
+    const context = { tab, origin, key: setKey, state, rows };
     tree.replaceChildren(...nodes.map((node) => renderNode(node, context)));
     setName.textContent = info.name;
     openSet.onclick = async () => {
@@ -194,7 +201,7 @@ async function load() {
     if (artifacts.truncated) {
       showNotice('This update set has ' + ROW_FETCH_LIMIT + '+ artifacts. The file list may be incomplete.');
     }
-    void checkOverlaps(request, updateSetId, requestId);
+    void checkOverlaps(request, updateSetId, requestId, nodes, rows);
   } catch (error) {
     if (requestId !== generation) return;
     if (readTabId !== undefined) {

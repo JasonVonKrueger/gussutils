@@ -100,18 +100,13 @@ p { margin: 6px 0 0; }
 #meta { color: var(--muted); overflow-wrap: anywhere; }
 #meta:empty { display: none; }
 main { padding: 12px 10px; }
-#notice, #overlaps {
+#notice {
   padding: 8px;
   border: 1px solid var(--warning-border);
   border-radius: 6px;
   color: var(--warning-text);
   background: var(--warning-bg);
 }
-#overlaps { margin-top: 6px; overflow-wrap: anywhere; }
-#overlap-status { margin: 0; }
-#overlap-details { margin-top: 4px; }
-#overlap-details summary { cursor: pointer; }
-#overlap-files li { margin-top: 4px; }
 
 button {
   font: inherit;
@@ -135,6 +130,13 @@ li ul { margin: 2px 0 4px 12px; padding-left: 6px; border-left: 1px solid var(--
 button:focus-visible, summary:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
 .caret { width: 12px; flex: none; color: var(--muted); }
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overlap-badge {
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  color: #ffba52;
+  white-space: nowrap;
+}
 
 #reconnect {
   margin-top: 8px;
