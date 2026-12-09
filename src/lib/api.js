@@ -44,6 +44,77 @@ export async function loadArtifacts(request, updateSetId) {
   return { records, truncated: records.length >= ROW_FETCH_LIMIT };
 }
 
+const OVERLAP_BATCH_SIZE = 40;
+const OVERLAP_PARALLEL_REQUESTS = 4;
+
+export async function loadUpdateSetOverlaps(request, updateSetId) {
+  if (!isSysId(updateSetId)) throw new Error('Invalid update set ID.');
+  const sourceId = updateSetId.toLowerCase();
+  // Check the same customer update files shown in the sidebar tree.
+  const [{ result: sourceRows = [] }, { result: globalSets = [] }] = await Promise.all([
+    request(tablePath('sys_update_xml', {
+      sysparm_no_count: 'true',
+      sysparm_limit: ROW_FETCH_LIMIT,
+      sysparm_query: 'update_set=' + sourceId + '^action!=DELETE',
+      sysparm_fields: 'sys_id,name,target_name,update_set,action'
+    })),
+    request(tablePath('sys_update_set', {
+      sysparm_no_count: 'true',
+      sysparm_limit: ROW_FETCH_LIMIT,
+      sysparm_query: 'application=global^state=in progress^sys_id!=' + sourceId,
+      sysparm_fields: 'sys_id,name,application,state'
+    }))
+  ]);
+  const eligibleSets = new Map(globalSets
+    .filter(({ sys_id, application, state }) => isSysId(sys_id) &&
+      sys_id.toLowerCase() !== sourceId && application === 'global' && state === 'in progress')
+    .map(({ sys_id, name }) => [sys_id.toLowerCase(), name || sys_id]));
+  let incomplete = sourceRows.length >= ROW_FETCH_LIMIT ||
+    globalSets.length >= ROW_FETCH_LIMIT;
+  if (!eligibleSets.size) return { files: [], incomplete };
+  const files = new Map();
+  for (const record of sourceRows) {
+    const owner = field(record.update_set);
+    if (!isSysId(owner)) {
+      incomplete = true;
+      continue;
+    }
+    if (owner.toLowerCase() !== sourceId || record.action === 'DELETE') continue;
+    const name = String(record.name || '').trim();
+    if (!name || /[,^\r\n]/.test(name)) {
+      incomplete = true;
+      continue;
+    }
+    if (!files.has(name)) files.set(name, { record, sets: new Map() });
+  }
+
+  const names = [...files.keys()];
+  const batches = [];
+  for (let index = 0; index < names.length; index += OVERLAP_BATCH_SIZE) {
+    batches.push(names.slice(index, index + OVERLAP_BATCH_SIZE));
+  }
+  for (let index = 0; index < batches.length; index += OVERLAP_PARALLEL_REQUESTS) {
+    const group = batches.slice(index, index + OVERLAP_PARALLEL_REQUESTS);
+    const results = await Promise.all(group.map((batch) =>
+      request(tablePath('sys_update_xml', {
+        sysparm_no_count: 'true',
+        sysparm_limit: ROW_FETCH_LIMIT,
+        sysparm_query: 'nameIN' + batch.join(',') + '^update_set!=' + sourceId +
+          '^update_set.state=in progress^update_set.application=global',
+        sysparm_fields: 'name,update_set'
+      }))));
+    for (const { result = [] } of results) {
+      incomplete ||= result.length >= ROW_FETCH_LIMIT;
+      for (const row of result) {
+        const file = files.get(row.name);
+        const id = String(field(row.update_set)).toLowerCase();
+        if (file && eligibleSets.has(id)) file.sets.set(id, eligibleSets.get(id));
+      }
+    }
+  }
+  return { files: [...files.values()].filter(({ sets }) => sets.size), incomplete };
+}
+
 export async function loadUpdateSets(request) {
   const data = await request(tablePath('sys_update_set', {
     sysparm_no_count: 'true',

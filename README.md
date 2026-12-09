@@ -8,6 +8,8 @@ GUSS is a Manifest V3 browser extension for working with local ServiceNow update
 2. Turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
 3. Sign in to your instance on `*.service-now.com`. With that tab active, click the GUSS toolbar icon to open the side panel. Refresh the ServiceNow tab if it was already open when you loaded the extension.
 
+Press **Ctrl+Shift+.** on a ServiceNow tab to toggle the GUSS sidebar. You can change the shortcut at `chrome://extensions/shortcuts`.
+
 Load the project folder directly. There is no build step. Edge supports the sidebar API used by GUSS, but the extension has not been tested in Edge. [Microsoft Edge sidebar documentation](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/sidebar)
 
 ## Use the side panel

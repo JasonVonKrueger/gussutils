@@ -6,9 +6,28 @@
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "tabs"],
   "host_permissions": ["https://*.service-now.com/*"],
-  "action": { "default_title": "Open Global Update Set Studio" },
+  "icons": {
+    "16": "src/icons/guss-16.png",
+    "32": "src/icons/guss-32.png",
+    "48": "src/icons/guss-48.png",
+    "128": "src/icons/guss-128.png"
+  },
+  "action": {
+    "default_title": "Open Global Update Set Studio",
+    "default_icon": {
+      "16": "src/icons/guss-16.png",
+      "32": "src/icons/guss-32.png"
+    }
+  },
   "background": { "service_worker": "src/background.js", "type": "module" },
-  "side_panel": { "default_path": "src/sidepanel/index.html" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Period",
+        "mac": "MacCtrl+Shift+Period"
+      }
+    }
+  },
   "content_scripts": [
     {
       "matches": ["https://*.service-now.com/*"],

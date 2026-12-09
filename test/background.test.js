@@ -25,7 +25,6 @@ test('a record tab can use another signed-in tab and recover when that tab close
   let onInstalled;
   let onUpdated;
   let onCreated;
-  let onActionClick;
   const panelOptions = [];
 
   globalThis.chrome = {
@@ -33,12 +32,10 @@ test('a record tab can use another signed-in tab and recover when that tab close
       onInstalled: { addListener: (fn) => { onInstalled = fn; } },
       onStartup: { addListener() {} } },
     storage: { session: { get: async () => frames } },
-    action: { onClicked: { addListener: (fn) => { onActionClick = fn; } } },
     sidePanel: {
       setPanelBehavior: async (options) => {
-        assert.deepEqual(options, { openPanelOnActionClick: false });
+        assert.deepEqual(options, { openPanelOnActionClick: true });
       },
-      open: async (options) => { effects.push(['open-panel', options]); },
       setOptions: async (options) => { panelOptions.push(options); }
     },
     tabs: {
@@ -73,17 +70,16 @@ test('a record tab can use another signed-in tab and recover when that tab close
     await import('../src/background.js');
     await onInstalled();
     assert.deepEqual(panelOptions.find(({ tabId }) => tabId === 1), {
-      tabId: 1, enabled: true
+      tabId: 1, path: 'src/sidepanel/index.html', enabled: true
     });
     await onUpdated(1, { status: 'loading' }, { ...tabs[0], pendingUrl: 'https://service-now.com.example.org/' });
     assert.deepEqual(panelOptions.at(-1), { tabId: 1, enabled: false });
     await onCreated({ id: 7, windowId: 1, url: 'chrome://newtab/' });
     assert.deepEqual(panelOptions.at(-1), { tabId: 7, enabled: false });
-    await onActionClick(tabs[0]);
-    await onActionClick({ windowId: 1, url: 'https://example.org' });
-    assert.deepEqual(effects.splice(0), [['open-panel', { windowId: 1 }]]);
-
-
+    await onCreated({ id: 8, windowId: 1, status: 'loading' });
+    assert.deepEqual(panelOptions.at(-1), { tabId: 8, enabled: false });
+    await onUpdated(8, { status: 'loading' }, { id: 8, pendingUrl: origin, status: 'loading' });
+    assert.deepEqual(panelOptions.at(-1), { tabId: 8, path: 'src/sidepanel/index.html', enabled: true });
     const send = (type, tabId, fields, url = panelUrl) => new Promise((resolve) => {
       assert.equal(onMessage({ type, tabId, origin, ...fields }, { id: 'guss', url }, resolve), true);
     });
@@ -115,18 +111,17 @@ test('a record tab can use another signed-in tab and recover when that tab close
 
     const updateSetUrl = origin + '/sys_update_set.do?sys_id=' + updateSetId +
       '&sysparm_stack=no&sysparm_use_polaris=false';
-    const openSet = () => send('guss:open-update-set', 1, { targetSysId: updateSetId });
-    assert.deepEqual(await openSet(), { data: null });
-    assert.deepEqual(await openSet(), { data: null });
-    assert.deepEqual(effects.slice(-3), [
-      ['create', { windowId: 1, url: updateSetUrl, active: false }],
-      ['activate', 6, { active: true }],
-      ['activate', 6, { active: true }]
-    ]);
-    assert.deepEqual(panelOptions.at(-1), { tabId: 6, enabled: true });
-
+    const openSet = (url) => send('guss:open-update-set', 1, { targetSysId: updateSetId }, url);
     effects.length = 0;
+    assert.deepEqual(await openSet(), { data: { tabId: 6, windowId: 1 } });
+    assert.deepEqual(await openSet(), { data: { tabId: 6, windowId: 1 } });
+    assert.deepEqual(effects, [['create', { windowId: 1, url: updateSetUrl, active: false }]]);
+    assert.deepEqual(panelOptions.at(-1), { tabId: 6, path: 'src/sidepanel/index.html', enabled: true });
+
     const managerUrl = 'chrome-extension://guss/src/sidepanel/update-set-manager.html?tabId=1';
+    assert.deepEqual(await openSet(managerUrl), { data: null });
+    assert.deepEqual(effects.at(-1), ['activate', 6, { active: true }]);
+    effects.length = 0;
     assert.deepEqual(await send('guss:create-update-set', 1), { data: null });
     assert.deepEqual(await send('guss:create-update-set', 1, {}, managerUrl), { data: null });
     assert.match((await send('guss:create-update-set', 2)).error, /Open a ServiceNow tab/);

@@ -18,7 +18,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 Inter, Arial, sans-serif;
+  font: 13px/1.45 Inter, Arial, sans-serif;
 }
 header {
   padding: 12px 14px;
@@ -74,8 +74,8 @@ header {
 .menu-items button:disabled { color: var(--muted); cursor: default; }
 .menu-items hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 
-h1 { margin: 0; font-size: 17px; }
-h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 16px; }
+h2 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 #set-heading:not([hidden]) {
   display: flex;
   align-items: baseline;
@@ -100,13 +100,18 @@ p { margin: 6px 0 0; }
 #meta { color: var(--muted); overflow-wrap: anywhere; }
 #meta:empty { display: none; }
 main { padding: 12px 10px; }
-#notice {
+#notice, #overlaps {
   padding: 8px;
   border: 1px solid var(--warning-border);
   border-radius: 6px;
   color: var(--warning-text);
   background: var(--warning-bg);
 }
+#overlaps { margin-top: 6px; overflow-wrap: anywhere; }
+#overlap-status { margin: 0; }
+#overlap-details { margin-top: 4px; }
+#overlap-details summary { cursor: pointer; }
+#overlap-files li { margin-top: 4px; }
 
 button {
   font: inherit;

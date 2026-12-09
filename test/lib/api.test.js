@@ -1,9 +1,61 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSets, ROW_FETCH_LIMIT } from '../../src/lib/api.js';
+import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, loadUpdateSets, ROW_FETCH_LIMIT } from '../../src/lib/api.js';
 
 const userId = 'a'.repeat(32);
 const setId = 'b'.repeat(32);
+
+test('counts two shared files while excluding deleted and unrelated customer updates', async () => {
+  const record = { name: 'sys_script_file', update_set: setId };
+  const deleted = { name: 'sys_script_deleted', update_set: setId, action: 'DELETE' };
+  const second = { name: 'sys_script_include_file', update_set: setId };
+  const otherId = 'c'.repeat(32);
+  const scopedId = 'd'.repeat(32);
+  const completedId = 'e'.repeat(32);
+  const scopedOnly = { name: 'sys_script_scoped_only', update_set: setId };
+  const foreign = Array.from({ length: 65 }, (_, index) =>
+    ({ name: 'sys_script_foreign_' + index, update_set: otherId }));
+  const other = { name: record.name, update_set: otherId };
+  const queries = [];
+  const overlaps = await loadUpdateSetOverlaps(async (path) => {
+    const [table, params] = inspect(path);
+    queries.push(params.sysparm_query);
+    if (table === '/api/now/table/sys_update_set') {
+      return { result: [
+        { sys_id: otherId, name: 'Other set', application: 'global', state: 'in progress' },
+        { sys_id: scopedId, application: 'x_app', state: 'in progress' },
+        { sys_id: completedId, application: 'global', state: 'complete' }
+      ] };
+    }
+    assert.equal(table, '/api/now/table/sys_update_xml');
+    if (params.sysparm_query === 'update_set=' + setId + '^action!=DELETE') {
+      assert.equal(params.sysparm_fields, 'sys_id,name,target_name,update_set,action');
+      return { result: [record, record, scopedOnly, second, deleted, ...foreign] };
+    }
+    return { result: [
+      other, other,
+      { name: record.name, update_set: setId },
+      { name: deleted.name, update_set: otherId },
+      { name: second.name, update_set: otherId },
+      { name: scopedOnly.name, update_set: scopedId },
+      { name: scopedOnly.name, update_set: completedId },
+      ...foreign
+    ] };
+  }, setId);
+  assert.deepEqual(queries, [
+    'update_set=' + setId + '^action!=DELETE',
+    'application=global^state=in progress^sys_id!=' + setId,
+    'nameINsys_script_file,sys_script_scoped_only,sys_script_include_file^update_set!=' + setId +
+      '^update_set.state=in progress^update_set.application=global'
+  ]);
+  assert.deepEqual(overlaps, {
+    files: [
+      { record, sets: new Map([[otherId, 'Other set']]) },
+      { record: second, sets: new Map([[otherId, 'Other set']]) }
+    ],
+    incomplete: false
+  });
+});
 
 function inspect(path) {
   const url = new URL(path, 'https://example.service-now.com');

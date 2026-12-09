@@ -1,5 +1,5 @@
-import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, ROW_FETCH_LIMIT } from '../lib/api.js';
-import { buildTree, findTreeFile } from '../lib/tree.js';
+import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, ROW_FETCH_LIMIT } from '../lib/api.js';
+import { buildTree, findTreeFile, normalizeLabel } from '../lib/tree.js';
 import { instanceOrigin } from '../lib/urls.js';
 import { setupFileSearch } from './file-search.js';
 
@@ -8,6 +8,10 @@ const setName = document.querySelector('#set-name');
 const openSet = document.querySelector('#open-set');
 const meta = document.querySelector('#meta');
 const notice = document.querySelector('#notice');
+const overlaps = document.querySelector('#overlaps');
+const overlapStatus = document.querySelector('#overlap-status');
+const overlapDetails = document.querySelector('#overlap-details');
+const overlapFiles = document.querySelector('#overlap-files');
 const reconnect = document.querySelector('#reconnect');
 const tree = document.querySelector('#tree');
 const windowId = (await chrome.windows.getCurrent()).id;
@@ -24,6 +28,35 @@ function showNotice(message) {
   notice.hidden = !message;
 }
 
+async function checkOverlaps(request, updateSetId, requestId) {
+  try {
+    const { files, incomplete } = await loadUpdateSetOverlaps(request, updateSetId);
+    if (requestId !== generation || (!files.length && !incomplete)) return;
+    const count = files.length;
+    const message = count === 1
+      ? '1 customer update also appears in another in-progress Global update set.'
+      : count + ' customer updates also appear in other in-progress Global update sets.';
+    overlapStatus.textContent = [
+      count ? message : '',
+      incomplete ? 'Some customer updates could not be checked for overlap.' : ''
+    ].filter(Boolean).join(' ');
+    overlapFiles.replaceChildren(...files.map(({ record, sets }) => {
+      const item = document.createElement('li');
+      const label = document.createElement('strong');
+      label.textContent = normalizeLabel(record);
+      item.append(label, ' — ' + [...sets.values()].sort((a, b) => a.localeCompare(b)).join(', '));
+      return item;
+    }));
+    overlapDetails.hidden = !count;
+    overlaps.hidden = false;
+  } catch {
+    if (requestId !== generation) return;
+    overlapStatus.textContent = 'Could not check for customer updates in other in-progress update sets.';
+    overlapDetails.hidden = true;
+    overlaps.hidden = false;
+  }
+}
+
 async function call(tab, origin, type, fields) {
   const response = await chrome.runtime.sendMessage({ tabId: tab.id, origin, type, ...fields });
   if (response?.error) {
@@ -33,6 +66,17 @@ async function call(tab, origin, type, fields) {
   }
   if (!response) throw new Error('The GUSS service worker did not respond.');
   return response.data;
+}
+
+async function openRecord(tab, origin, type, fields) {
+  const target = await call(tab, origin, type, fields);
+  try {
+    // Open from the document that received the click, before switching tabs.
+    await chrome.sidePanel.open({ tabId: target.tabId });
+  } finally {
+    await chrome.tabs.update(target.tabId, { active: true });
+    if (target.windowId !== windowId) await chrome.windows.update(target.windowId, { focused: true });
+  }
 }
 
 function renderNode(node, context) {
@@ -78,7 +122,7 @@ function renderNode(node, context) {
       row.setAttribute('aria-current', 'true');
       state.selected = node;
       try {
-        await call(tab, origin, 'guss:open-record', {
+        await openRecord(tab, origin, 'guss:open-record', {
           tableName: node.tableName, targetSysId: node.targetSysId
         });
       } catch (error) {
@@ -91,6 +135,7 @@ function renderNode(node, context) {
 
 async function load() {
   const requestId = ++generation;
+  overlaps.hidden = true;
   fileSearch.setContext(null);
   let readTabId;
   try {
@@ -100,28 +145,7 @@ async function load() {
     const address = tab?.pendingUrl || tab?.url;
     const origin = instanceOrigin(address);
     activeTabId = tab?.id;
-    if (!origin) {
-      // Chrome can activate a new tab before reporting its destination.
-      if (!address || tab.status === 'loading') return;
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      if (requestId !== generation) return;
-
-      const [confirmed] = await chrome.tabs.query({ active: true, windowId });
-      if (requestId !== generation) return;
-      if (confirmed?.id !== tab.id || instanceOrigin(confirmed.pendingUrl || confirmed.url)) return load();
-      if (confirmed.status === 'loading' || (confirmed.pendingUrl || confirmed.url) !== address) return;
-
-      if (typeof chrome.sidePanel.close === 'function') {
-        try {
-          await chrome.sidePanel.close({ windowId });
-          return;
-        } catch {
-          if (requestId !== generation) return;
-        }
-      }
-      window.close();
-      return;
-    }
+    if (!origin) return;
 
     if (origin !== activeOrigin) {
       tree.replaceChildren();
@@ -156,7 +180,7 @@ async function load() {
     setName.textContent = info.name;
     openSet.onclick = async () => {
       try {
-        await call(tab, origin, 'guss:open-update-set', { targetSysId: updateSetId });
+        await openRecord(tab, origin, 'guss:open-update-set', { targetSysId: updateSetId });
       } catch (error) {
         if (setKey === context.key) showNotice(error.message);
       }
@@ -164,12 +188,13 @@ async function load() {
     setHeading.hidden = false;
     fileSearch.setContext({
       nodes, name: info.name, updateSetId, request, truncated: artifacts.truncated,
-      open: (fields) => call(tab, origin, 'guss:open-record', fields)
+      open: (fields) => openRecord(tab, origin, 'guss:open-record', fields)
     });
     meta.textContent = nodes.length ? '' : 'No artifacts found in current update set.';
     if (artifacts.truncated) {
       showNotice('This update set has ' + ROW_FETCH_LIMIT + '+ artifacts. The file list may be incomplete.');
     }
+    void checkOverlaps(request, updateSetId, requestId);
   } catch (error) {
     if (requestId !== generation) return;
     if (readTabId !== undefined) {

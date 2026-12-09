@@ -6,7 +6,8 @@ const managerUrl = chrome.runtime.getURL('src/sidepanel/update-set-manager.html'
 const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents'];
 const managerMessages = [...managerReads, 'guss:create-update-set', 'guss:manager-switch',
   'guss:open-update-set', 'guss:open-record'];
-const panelUrl = chrome.runtime.getURL('src/sidepanel/index.html');
+const panelPath = 'src/sidepanel/index.html';
+const panelUrl = chrome.runtime.getURL(panelPath);
 const framePrefix = (tabId) => 'guss:frame:' + tabId + ':';
 
 async function registerFrame(sender) {
@@ -73,7 +74,7 @@ async function findReadContext(tab, origin, activeFrames) {
 
 const openingRecords = new Map();
 
-async function openRecord(tab, origin, tableName, targetSysId, { standalone = false } = {}) {
+async function prepareRecordTab(tab, origin, tableName, targetSysId, { standalone = false } = {}) {
   const url = buildRecordUrl(origin, tableName, targetSysId, { standalone });
   if (!url) throw new Error('Unable to derive target table/sys_id from this update XML record.');
 
@@ -105,14 +106,9 @@ async function openRecord(tab, origin, tableName, targetSysId, { standalone = fa
       }));
       existing = matchingShells.find(Boolean);
     }
-    if (existing) {
-      await chrome.tabs.update(existing.id, { active: true });
-      if (existing.windowId !== tab.windowId) await chrome.windows.update(existing.windowId, { focused: true });
-    } else {
-      const target = await chrome.tabs.create({ windowId: tab.windowId, url, active: false });
-      await chrome.sidePanel.setOptions({ tabId: target.id, enabled: true });
-      await chrome.tabs.update(target.id, { active: true });
-    }
+    const target = existing ?? await chrome.tabs.create({ windowId: tab.windowId, url, active: false });
+    await updatePanelAvailability(target.pendingUrl || target.url ? target : { ...target, pendingUrl: url });
+    return { tabId: target.id, windowId: target.windowId };
   })();
   openingRecords.set(key, opening);
   try {
@@ -134,17 +130,20 @@ async function changeUpdateSet(tab, origin, frameTabId, frame, updateSetId, conf
   return result;
 }
 
-async function handlePanel(message) {
+async function handlePanel(message, fromSidebar) {
   if (!Number.isInteger(message.tabId)) throw new Error('No active ServiceNow tab.');
   const tab = await chrome.tabs.get(message.tabId);
   const origin = instanceOrigin(tab.pendingUrl || tab.url);
   if (!origin || origin !== message.origin) throw new Error('Open a ServiceNow tab to use GUSS.');
 
-  if (message.type === 'guss:open-update-set') {
-    return openRecord(tab, origin, 'sys_update_set', message.targetSysId, { standalone: true });
-  }
-  if (message.type === 'guss:open-record') {
-    return openRecord(tab, origin, message.tableName, message.targetSysId);
+  const opensSet = message.type === 'guss:open-update-set';
+  if (opensSet || message.type === 'guss:open-record') {
+    const target = await prepareRecordTab(tab, origin, opensSet ? 'sys_update_set' : message.tableName,
+      message.targetSysId, { standalone: opensSet });
+    if (fromSidebar) return target;
+    await chrome.tabs.update(target.tabId, { active: true });
+    if (target.windowId !== tab.windowId) await chrome.windows.update(target.windowId, { focused: true });
+    return;
   }
 
   if (message.type === 'guss:create-update-set') {
@@ -213,7 +212,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       (sender.url?.split('?')[0] === managerUrl && managerMessages.includes(message?.type)) ||
       (sender.url?.split('?')[0] === updateSetsUrl &&
         ['guss:list-update-sets', 'guss:change-update-set'].includes(message?.type))) {
-    handlePanel(message).then((data) => respond({ data: data ?? null })).catch((error) => {
+    handlePanel(message, sender.url === panelUrl).then((data) => respond({ data: data ?? null })).catch((error) => {
       respond({ error: error.message, code: error.code ?? null });
     });
   } else {
@@ -229,15 +228,15 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 function updatePanelAvailability(tab) {
   if (!Number.isInteger(tab.id)) return;
-  // A tab-specific path would create a second panel instance.
   const address = tab.pendingUrl || tab.url;
-  const enabled = Boolean(instanceOrigin(address));
-  if (!enabled && (!address || tab.status === 'loading')) return;
-  return chrome.sidePanel.setOptions({ tabId: tab.id, enabled });
+  if (instanceOrigin(address)) {
+    return chrome.sidePanel.setOptions({ tabId: tab.id, path: panelPath, enabled: true });
+  }
+  return chrome.sidePanel.setOptions({ tabId: tab.id, enabled: false });
 }
 
 async function initializeSidePanel() {
-  await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+  await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   const tabs = await chrome.tabs.query({});
   await Promise.allSettled(tabs.map(updatePanelAvailability));
 }
@@ -251,8 +250,3 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
 });
 
 chrome.tabs.onCreated.addListener((tab) => updatePanelAvailability(tab)?.catch(console.error));
-chrome.action.onClicked.addListener((tab) => {
-  if (instanceOrigin(tab.pendingUrl || tab.url)) {
-    return chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
-  }
-});
