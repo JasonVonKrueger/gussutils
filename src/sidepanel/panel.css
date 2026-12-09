@@ -130,10 +130,14 @@ li ul { margin: 2px 0 4px 12px; padding-left: 6px; border-left: 1px solid var(--
 button:focus-visible, summary:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
 .caret { width: 12px; flex: none; color: var(--muted); }
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.overlap-badge {
+.row > .label { flex: 1; }
+.open-tab-badge {
   flex: none;
-  align-self: center;
-  margin-inline-start: auto;
+  color: #93c5fd;
+  font-weight: 700;
+}
+.conflict-badge {
+  flex: none;
   color: #ffba52;
   white-space: nowrap;
 }

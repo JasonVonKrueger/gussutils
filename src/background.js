@@ -6,8 +6,8 @@ const managerUrl = chrome.runtime.getURL('src/sidepanel/update-set-manager.html'
 const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents'];
 const managerMessages = [...managerReads, 'guss:create-update-set', 'guss:manager-switch',
   'guss:open-update-set', 'guss:open-record'];
-const panelPath = 'src/sidepanel/index.html';
-const panelUrl = chrome.runtime.getURL(panelPath);
+const panelUrl = chrome.runtime.getURL('src/sidepanel/index.html');
+const openingWindows = new Map();
 const framePrefix = (tabId) => 'guss:frame:' + tabId + ':';
 
 async function registerFrame(sender) {
@@ -107,7 +107,6 @@ async function prepareRecordTab(tab, origin, tableName, targetSysId, { standalon
       existing = matchingShells.find(Boolean);
     }
     const target = existing ?? await chrome.tabs.create({ windowId: tab.windowId, url, active: false });
-    await updatePanelAvailability(target.pendingUrl || target.url ? target : { ...target, pendingUrl: url });
     return { tabId: target.id, windowId: target.windowId };
   })();
   openingRecords.set(key, opening);
@@ -130,7 +129,7 @@ async function changeUpdateSet(tab, origin, frameTabId, frame, updateSetId, conf
   return result;
 }
 
-async function handlePanel(message, fromSidebar) {
+async function handlePanel(message) {
   if (!Number.isInteger(message.tabId)) throw new Error('No active ServiceNow tab.');
   const tab = await chrome.tabs.get(message.tabId);
   const origin = instanceOrigin(tab.pendingUrl || tab.url);
@@ -140,7 +139,6 @@ async function handlePanel(message, fromSidebar) {
   if (opensSet || message.type === 'guss:open-record') {
     const target = await prepareRecordTab(tab, origin, opensSet ? 'sys_update_set' : message.tableName,
       message.targetSysId, { standalone: opensSet });
-    if (fromSidebar) return target;
     await chrome.tabs.update(target.tabId, { active: true });
     if (target.windowId !== tab.windowId) await chrome.windows.update(target.windowId, { focused: true });
     return;
@@ -208,11 +206,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   if (message?.type === 'guss:register-frame') {
     registerFrame(sender).then(() => respond({})).catch(() => respond({ error: 'Frame registration failed.' }));
-  } else if (sender.url === panelUrl ||
+  } else if (sender.url?.split('?')[0] === panelUrl ||
       (sender.url?.split('?')[0] === managerUrl && managerMessages.includes(message?.type)) ||
       (sender.url?.split('?')[0] === updateSetsUrl &&
         ['guss:list-update-sets', 'guss:change-update-set'].includes(message?.type))) {
-    handlePanel(message, sender.url === panelUrl).then((data) => respond({ data: data ?? null })).catch((error) => {
+    handlePanel(message).then((data) => respond({ data: data ?? null })).catch((error) => {
       respond({ error: error.message, code: error.code ?? null });
     });
   } else {
@@ -226,27 +224,26 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   await chrome.storage.session.remove(Object.keys(stored).filter((key) => key.startsWith(framePrefix(tabId))));
 });
 
-function updatePanelAvailability(tab) {
-  if (!Number.isInteger(tab.id)) return;
-  const address = tab.pendingUrl || tab.url;
-  if (instanceOrigin(address)) {
-    return chrome.sidePanel.setOptions({ tabId: tab.id, path: panelPath, enabled: true });
+async function openFileTree(windowId, incognito) {
+  const url = panelUrl + '?' + new URLSearchParams({ windowId });
+  const tabs = await chrome.tabs.query({ windowType: 'popup' });
+  const existing = tabs.find((tab) => (tab.pendingUrl || tab.url) === url && tab.incognito === incognito);
+  if (existing) {
+    await chrome.windows.update(existing.windowId, { focused: true });
+    return;
   }
-  return chrome.sidePanel.setOptions({ tabId: tab.id, enabled: false });
+  await chrome.windows.create({ url, type: 'popup', width: 480, height: 720, incognito });
 }
 
-async function initializeSidePanel() {
-  await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-  const tabs = await chrome.tabs.query({});
-  await Promise.allSettled(tabs.map(updatePanelAvailability));
-}
-
-chrome.runtime.onInstalled.addListener(() => initializeSidePanel().catch(console.error));
-chrome.runtime.onStartup.addListener(() => initializeSidePanel().catch(console.error));
-chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
-  if (changes.url || changes.status) {
-    return updatePanelAvailability(tab)?.catch(console.error);
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!instanceOrigin(tab.pendingUrl || tab.url) || openingWindows.has(tab.windowId)) return;
+  const opening = openFileTree(tab.windowId, tab.incognito);
+  openingWindows.set(tab.windowId, opening);
+  try {
+    await opening;
+  } catch (error) {
+    console.error('Could not open the GUSS file tree.', error);
+  } finally {
+    openingWindows.delete(tab.windowId);
   }
 });
-
-chrome.tabs.onCreated.addListener((tab) => updatePanelAvailability(tab)?.catch(console.error));

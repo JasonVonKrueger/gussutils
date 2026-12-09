@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Browse the current ServiceNow update set and open its records.",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "storage", "tabs"],
+  "permissions": ["storage", "tabs"],
   "host_permissions": ["https://*.service-now.com/*"],
   "icons": {
     "16": "src/icons/guss-16.png",

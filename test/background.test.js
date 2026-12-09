@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const origin = 'https://dev.service-now.com';
-const panelUrl = 'chrome-extension://guss/src/sidepanel/index.html';
+const panelUrl = 'chrome-extension://guss/src/sidepanel/index.html?windowId=1';
 
 test('a record tab can use another signed-in tab and recover when that tab closes', async () => {
   const tabs = [
@@ -22,21 +22,19 @@ test('a record tab can use another signed-in tab and recover when that tab close
   const effects = [];
   let recordReady = false;
   let onMessage;
-  let onInstalled;
-  let onUpdated;
-  let onCreated;
-  const panelOptions = [];
+  let onClick;
+  const popups = [];
 
   globalThis.chrome = {
-    runtime: { id: 'guss', getURL: (path) => 'chrome-extension://guss/' + path, onMessage: { addListener: (fn) => { onMessage = fn; } },
-      onInstalled: { addListener: (fn) => { onInstalled = fn; } },
-      onStartup: { addListener() {} } },
+    runtime: { id: 'guss', getURL: (path) => 'chrome-extension://guss/' + path, onMessage: { addListener: (fn) => { onMessage = fn; } } },
+    action: { onClicked: { addListener: (fn) => { onClick = fn; } } },
     storage: { session: { get: async () => frames } },
-    sidePanel: {
-      setPanelBehavior: async (options) => {
-        assert.deepEqual(options, { openPanelOnActionClick: true });
+    windows: {
+      create: async (options) => {
+        effects.push(['create-window', options]);
+        popups.push({ windowId: 9, url: options.url, incognito: options.incognito });
       },
-      setOptions: async (options) => { panelOptions.push(options); }
+      update: async (id, options) => { effects.push(['focus-window', id, options]); }
     },
     tabs: {
       create: async (options) => {
@@ -46,9 +44,7 @@ test('a record tab can use another signed-in tab and recover when that tab close
         return tab;
       },
       get: async (id) => tabs.find((tab) => tab.id === id),
-      query: async ({ windowId }) => tabs.filter((tab) => windowId === undefined || tab.windowId === windowId),
-      onUpdated: { addListener: (fn) => { onUpdated = fn; } },
-      onCreated: { addListener: (fn) => { onCreated = fn; } },
+      query: async ({ windowType }) => windowType === 'popup' ? popups : tabs,
       update: async (id, options) => { effects.push(['activate', id, options]); },
       onRemoved: { addListener() {} },
       reload: async (id) => { effects.push(['reload', id]); },
@@ -68,18 +64,13 @@ test('a record tab can use another signed-in tab and recover when that tab close
 
   try {
     await import('../src/background.js');
-    await onInstalled();
-    assert.deepEqual(panelOptions.find(({ tabId }) => tabId === 1), {
-      tabId: 1, path: 'src/sidepanel/index.html', enabled: true
-    });
-    await onUpdated(1, { status: 'loading' }, { ...tabs[0], pendingUrl: 'https://service-now.com.example.org/' });
-    assert.deepEqual(panelOptions.at(-1), { tabId: 1, enabled: false });
-    await onCreated({ id: 7, windowId: 1, url: 'chrome://newtab/' });
-    assert.deepEqual(panelOptions.at(-1), { tabId: 7, enabled: false });
-    await onCreated({ id: 8, windowId: 1, status: 'loading' });
-    assert.deepEqual(panelOptions.at(-1), { tabId: 8, enabled: false });
-    await onUpdated(8, { status: 'loading' }, { id: 8, pendingUrl: origin, status: 'loading' });
-    assert.deepEqual(panelOptions.at(-1), { tabId: 8, path: 'src/sidepanel/index.html', enabled: true });
+    await onClick({ windowId: 1, url: 'https://example.com' });
+    await Promise.all([onClick(tabs[0]), onClick(tabs[0])]);
+    await onClick(tabs[0]);
+    assert.deepEqual(effects.splice(0), [
+      ['create-window', { url: panelUrl, type: 'popup', width: 480, height: 720, incognito: undefined }],
+      ['focus-window', 9, { focused: true }]
+    ]);
     const send = (type, tabId, fields, url = panelUrl) => new Promise((resolve) => {
       assert.equal(onMessage({ type, tabId, origin, ...fields }, { id: 'guss', url }, resolve), true);
     });
@@ -113,10 +104,13 @@ test('a record tab can use another signed-in tab and recover when that tab close
       '&sysparm_stack=no&sysparm_use_polaris=false';
     const openSet = (url) => send('guss:open-update-set', 1, { targetSysId: updateSetId }, url);
     effects.length = 0;
-    assert.deepEqual(await openSet(), { data: { tabId: 6, windowId: 1 } });
-    assert.deepEqual(await openSet(), { data: { tabId: 6, windowId: 1 } });
-    assert.deepEqual(effects, [['create', { windowId: 1, url: updateSetUrl, active: false }]]);
-    assert.deepEqual(panelOptions.at(-1), { tabId: 6, path: 'src/sidepanel/index.html', enabled: true });
+    assert.deepEqual(await openSet(), { data: null });
+    assert.deepEqual(await openSet(), { data: null });
+    assert.deepEqual(effects, [
+      ['create', { windowId: 1, url: updateSetUrl, active: false }],
+      ['activate', 6, { active: true }],
+      ['activate', 6, { active: true }]
+    ]);
 
     const managerUrl = 'chrome-extension://guss/src/sidepanel/update-set-manager.html?tabId=1';
     assert.deepEqual(await openSet(managerUrl), { data: null });

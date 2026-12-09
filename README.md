@@ -1,18 +1,18 @@
 # Global Update Set Studio (GUSS)
 
-GUSS is a Manifest V3 browser extension for working with local ServiceNow update sets. Its side panel shows the files in your current update set, grouped by artifact type. Click a file to open its record in ServiceNow.
+GUSS is a Manifest V3 browser extension for working with local ServiceNow update sets. Its file tree window shows the files in your current update set, grouped by artifact type. Click a file to open its record in ServiceNow. The file tree follows the active ServiceNow tab in the Chrome window it was opened from.
 
 ## Install locally
 
 1. Open `chrome://extensions` in Chrome 116 or later. To try the same extension in Microsoft Edge, open `edge://extensions`.
 2. Turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
-3. Sign in to your instance on `*.service-now.com`. With that tab active, click the GUSS toolbar icon to open the side panel. Refresh the ServiceNow tab if it was already open when you loaded the extension.
+3. Sign in to your instance on `*.service-now.com`. With that tab active, click the GUSS toolbar icon to open the file tree in a separate window. Refresh the ServiceNow tab if it was already open when you loaded the extension.
 
-Press **Ctrl+Shift+.** on a ServiceNow tab to toggle the GUSS sidebar. You can change the shortcut at `chrome://extensions/shortcuts`.
+Press **Ctrl+Shift+.** on a ServiceNow tab to open or focus the GUSS window. You can change the shortcut at `chrome://extensions/shortcuts`.
 
-Load the project folder directly. There is no build step. Edge supports the sidebar API used by GUSS, but the extension has not been tested in Edge. [Microsoft Edge sidebar documentation](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/sidebar)
+Load the project folder directly. There is no build step. The extension has not been tested in Edge.
 
-## Use the side panel
+## Use the file tree
 
 - **Browse files.** Expand an artifact group and select a file to open its underlying ServiceNow record. The arrow beside the update set name opens the update set record itself.
 - **Search the current update set.** Type in **Search files…**, then press Enter or click the magnifying glass. The dialog searches by file name or artifact type. Select **File contents** and enter at least three characters to search the stored update XML, including script text. Matching results can show a snippet.
@@ -30,7 +30,7 @@ Run the automated tests with Node.js and npm from the project folder.
 npm test
 ```
 
-- `manifest.json` defines the extension, its permissions, and the side panel entry point.
+- `manifest.json` defines the extension, its permissions, and the toolbar action and shortcut.
 - `src/sidepanel/` contains the panel, search dialog, update set picker, and manager.
 - `src/background.js` coordinates tabs and routes requests to the ServiceNow session.
 - `src/content/` contains the signed-in page probe and request bridge.

@@ -1,6 +1,6 @@
 import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, ROW_FETCH_LIMIT } from '../lib/api.js';
 import { buildTree, findTreeFile } from '../lib/tree.js';
-import { instanceOrigin } from '../lib/urls.js';
+import { instanceOrigin, recordFromUrl } from '../lib/urls.js';
 import { setupFileSearch } from './file-search.js';
 
 const setHeading = document.querySelector('#set-heading');
@@ -10,13 +10,16 @@ const meta = document.querySelector('#meta');
 const notice = document.querySelector('#notice');
 const reconnect = document.querySelector('#reconnect');
 const tree = document.querySelector('#tree');
-const windowId = (await chrome.windows.getCurrent()).id;
+const sourceWindow = new URLSearchParams(location.search).get('windowId');
+const windowId = sourceWindow === null ? NaN : Number(sourceWindow);
 const treeStates = new Map();
 let generation = 0;
 let activeTabId;
 let sessionTabId;
 let activeOrigin = '';
 let setKey = '';
+let renderedTree;
+let openTabScan = 0;
 const fileSearch = setupFileSearch();
 
 function showNotice(message) {
@@ -24,43 +27,43 @@ function showNotice(message) {
   notice.hidden = !message;
 }
 
-function markOverlap(row, symbol, description) {
-  const badge = document.createElement('span');
-  badge.className = 'overlap-badge';
-  badge.textContent = symbol;
-  badge.title = description;
-  badge.setAttribute('aria-hidden', 'true');
-  row.setAttribute('aria-description', description);
-  row.append(badge);
-}
+async function checkOverlaps(request, updateSetId, context) {
+  function addBadge(row, text, description) {
+    const badge = document.createElement('span');
+    badge.className = 'conflict-badge';
+    badge.textContent = text;
+    badge.title = description;
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', description);
+    row.append(badge);
+  }
 
-async function checkOverlaps(request, updateSetId, requestId, nodes, rows) {
-  let status = '';
   try {
     const { files, incomplete } = await loadUpdateSetOverlaps(request, updateSetId);
-    if (requestId !== generation) return;
+    if (context !== renderedTree) return;
     const matches = new Map(files.map(({ record, sets }) => [record.name.trim(), sets]));
-    for (const folder of nodes) {
+    for (const folder of context.nodes) {
       let count = 0;
       for (const file of folder.children) {
         const sets = matches.get(file.xmlName);
         if (!sets) continue;
         const names = [...sets.values()].sort((a, b) => a.localeCompare(b));
-        markOverlap(rows.get(file), '⚠︎', 'Also in ' + names.join(', '));
+        addBadge(context.fileRows.get(file), '⚠︎', 'Also in ' + names.join(', '));
         count++;
       }
       if (count) {
-        const description = count === 1 ? '1 file shared with another update set'
-          : count + ' files shared with other update sets';
-        markOverlap(rows.get(folder), '⚠︎ ' + count, description);
+        addBadge(context.folderRows.get(folder), '⚠︎ ' + count,
+          count === 1 ? '1 file shared with another update set' : count + ' files shared with other update sets');
       }
     }
-    if (incomplete) status = 'Some customer updates could not be checked for overlap.';
+    if (incomplete) {
+      showNotice([notice.textContent, 'Some customer updates could not be checked for overlap.'].filter(Boolean).join(' '));
+    }
   } catch {
-    if (requestId !== generation) return;
-    status = 'Could not check for customer updates in other in-progress update sets.';
+    if (context !== renderedTree) return;
+    showNotice([notice.textContent, 'Could not check for customer updates in other in-progress update sets.']
+      .filter(Boolean).join(' '));
   }
-  if (status) showNotice([notice.textContent, status].filter(Boolean).join(' '));
 }
 
 async function call(tab, origin, type, fields) {
@@ -74,14 +77,24 @@ async function call(tab, origin, type, fields) {
   return response.data;
 }
 
-async function openRecord(tab, origin, type, fields) {
-  const target = await call(tab, origin, type, fields);
-  try {
-    // Open from the document that received the click, before switching tabs.
-    await chrome.sidePanel.open({ tabId: target.tabId });
-  } finally {
-    await chrome.tabs.update(target.tabId, { active: true });
-    if (target.windowId !== windowId) await chrome.windows.update(target.windowId, { focused: true });
+async function updateOpenTabs() {
+  const context = renderedTree;
+  if (!context?.tabBadges.size) return;
+  const scan = ++openTabScan;
+  const tabs = await chrome.tabs.query({}).catch(() => null);
+  if (!tabs || context !== renderedTree || scan !== openTabScan) return;
+  const records = new Set();
+  for (const tab of tabs) {
+    if (tab.incognito !== context.tab.incognito) continue;
+    const record = recordFromUrl(tab.pendingUrl || tab.url);
+    if (record?.origin === context.origin) records.add(record.tableName + '/' + record.targetSysId);
+  }
+  for (const [file, badge] of context.tabBadges) {
+    const open = records.has(file.tableName + '/' + file.targetSysId.toLowerCase());
+    badge.hidden = !open;
+    const row = context.fileRows.get(file);
+    if (open) row.setAttribute('aria-description', 'Open in a Chrome tab');
+    else row.removeAttribute('aria-description');
   }
 }
 
@@ -90,7 +103,6 @@ function renderNode(node, context) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'row';
-  context.rows.set(node, row);
 
   const caret = document.createElement('span');
   caret.className = 'caret';
@@ -105,8 +117,9 @@ function renderNode(node, context) {
   row.append(caret, icon, label);
   li.append(row);
 
-  const { state, tab, origin, key } = context;
+  const { state, origin, key } = context;
   if (node.kind === 'folder') {
+    context.folderRows.set(node, row);
     const children = document.createElement('ul');
     children.append(...node.children.map((child) => renderNode(child, context)));
     li.append(children);
@@ -115,6 +128,10 @@ function renderNode(node, context) {
       caret.textContent = open ? '▾' : '▸';
       children.hidden = !open;
     }
+    context.openFolder.set(node, () => {
+      state.folders.add(node.typeName);
+      setOpen(true);
+    });
     setOpen(state.folders.has(node.typeName));
     row.addEventListener('click', () => {
       const open = !state.folders.has(node.typeName);
@@ -123,13 +140,22 @@ function renderNode(node, context) {
       setOpen(open);
     });
   } else {
+    context.fileRows.set(node, row);
+    const badge = document.createElement('span');
+    badge.className = 'open-tab-badge';
+    badge.textContent = '↗';
+    badge.title = 'Open in a Chrome tab';
+    badge.hidden = true;
+    badge.setAttribute('aria-hidden', 'true');
+    row.append(badge);
+    context.tabBadges.set(node, badge);
     if (node === state.selected) row.setAttribute('aria-current', 'true');
     row.addEventListener('click', async () => {
       tree.querySelector('[aria-current]')?.removeAttribute('aria-current');
       row.setAttribute('aria-current', 'true');
       state.selected = node;
       try {
-        await openRecord(tab, origin, 'guss:open-record', {
+        await call(context.tab, origin, 'guss:open-record', {
           tableName: node.tableName, targetSysId: node.targetSysId
         });
       } catch (error) {
@@ -140,68 +166,106 @@ function renderNode(node, context) {
   return li;
 }
 
-async function load() {
-  const requestId = ++generation;
+function clearTree() {
+  renderedTree = undefined;
+  tree.replaceChildren();
+  setHeading.hidden = true;
   fileSearch.setContext(null);
+  setKey = '';
+}
+
+async function load({ refresh = false } = {}) {
+  const requestId = ++generation;
   let readTabId;
   try {
+    if (!Number.isInteger(windowId) || windowId < 0) {
+      meta.textContent = 'Open GUSS from the Chrome toolbar on a ServiceNow tab.';
+      return;
+    }
     const [tab] = await chrome.tabs.query({ active: true, windowId });
     if (requestId !== generation) return;
 
     const address = tab?.pendingUrl || tab?.url;
     const origin = instanceOrigin(address);
     activeTabId = tab?.id;
-    if (!origin) return;
+    if (!origin) {
+      clearTree();
+      reconnect.hidden = true;
+      activeOrigin = '';
+      showNotice('');
+      meta.textContent = 'Select a ServiceNow tab in the original Chrome window.';
+      return;
+    }
 
     if (origin !== activeOrigin) {
-      tree.replaceChildren();
-      setHeading.hidden = true;
-      setKey = '';
+      clearTree();
+      showNotice('');
+      meta.textContent = '';
     }
     activeOrigin = origin;
     reconnect.hidden = true;
-    showNotice('');
-    meta.textContent = '';
     const { tabId, userId } = await call(tab, origin, 'guss:read-context');
     if (requestId !== generation) return;
     readTabId = tabId;
     sessionTabId = tabId;
     const request = (path) => call({ id: tabId }, origin, 'guss:get', { path });
     const updateSetId = await loadCurrentUpdateSetId(request, userId);
+    if (requestId !== generation) return;
+    const key = origin + '/' + updateSetId;
+    if (renderedTree?.key === key && !refresh) {
+      const context = renderedTree;
+      context.tab = tab;
+      context.readTabId = tabId;
+      const match = findTreeFile(context.nodes, address);
+      if (match) {
+        tree.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        context.fileRows.get(match.file).setAttribute('aria-current', 'true');
+        context.state.selected = match.file;
+        context.openFolder.get(match.folder)();
+      }
+      return;
+    }
     const [info, artifacts] = await Promise.all([
       loadUpdateSetInfo(request, updateSetId),
       loadArtifacts(request, updateSetId)
     ]);
     if (requestId !== generation) return;
 
-    setKey = origin + '/' + updateSetId;
+    clearTree();
+    showNotice('');
+    setKey = key;
     if (!treeStates.has(setKey)) treeStates.set(setKey, { folders: new Set(), selected: null });
     const state = treeStates.get(setKey);
     const nodes = buildTree(artifacts.records);
     const match = findTreeFile(nodes, tab.pendingUrl || tab.url);
     state.selected = match?.file ?? null;
     if (match) state.folders.add(match.folder.typeName);
-    const rows = new Map();
-    const context = { tab, origin, key: setKey, state, rows };
+    const context = {
+      tab, origin, key, state, nodes, readTabId: tabId,
+      fileRows: new Map(), folderRows: new Map(), openFolder: new Map(), tabBadges: new Map()
+    };
+    renderedTree = context;
     tree.replaceChildren(...nodes.map((node) => renderNode(node, context)));
+    void updateOpenTabs();
     setName.textContent = info.name;
     openSet.onclick = async () => {
       try {
-        await openRecord(tab, origin, 'guss:open-update-set', { targetSysId: updateSetId });
+        await call(context.tab, origin, 'guss:open-update-set', { targetSysId: updateSetId });
       } catch (error) {
         if (setKey === context.key) showNotice(error.message);
       }
     };
     setHeading.hidden = false;
     fileSearch.setContext({
-      nodes, name: info.name, updateSetId, request, truncated: artifacts.truncated,
-      open: (fields) => openRecord(tab, origin, 'guss:open-record', fields)
+      nodes, name: info.name, updateSetId, truncated: artifacts.truncated,
+      request: (path) => call({ id: context.readTabId }, origin, 'guss:get', { path }),
+      open: (fields) => call(context.tab, origin, 'guss:open-record', fields)
     });
     meta.textContent = nodes.length ? '' : 'No artifacts found in current update set.';
     if (artifacts.truncated) {
       showNotice('This update set has ' + ROW_FETCH_LIMIT + '+ artifacts. The file list may be incomplete.');
     }
-    void checkOverlaps(request, updateSetId, requestId, nodes, rows);
+    void checkOverlaps(request, updateSetId, context);
   } catch (error) {
     if (requestId !== generation) return;
     if (readTabId !== undefined) {
@@ -210,9 +274,7 @@ async function load() {
       if (requestId !== generation) return;
       if (!source) return load();
     }
-    tree.replaceChildren();
-    setHeading.hidden = true;
-    setKey = '';
+    clearTree();
     meta.textContent = 'Unable to load the current update set.';
     reconnect.hidden = error.code !== 'NO_SESSION_FRAME';
     showNotice(error.message);
@@ -245,6 +307,7 @@ async function openPopup(url, height, maxWidth = 680) {
   const width = Math.min(maxWidth, parent.width || maxWidth);
   await chrome.windows.create({
     url,
+    incognito: parent.incognito,
     type: 'popup',
     width,
     height,
@@ -272,6 +335,7 @@ bindMenuAction('#create-update-set', async () => {
   await call(tab, origin, 'guss:create-update-set');
 });
 bindMenuAction('#about-button', () => openPopup(chrome.runtime.getURL('src/sidepanel/about.html'), 240));
+bindMenuAction('#refresh-files', () => load({ refresh: true }));
 bindMenuAction('#pick-update-set', async () => {
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   const origin = instanceOrigin(tab?.pendingUrl || tab?.url);
@@ -302,8 +366,10 @@ document.addEventListener('click', (event) => {
 chrome.tabs.onActivated.addListener(({ windowId: activatedWindow }) => {
   if (activatedWindow === windowId) load();
 });
+chrome.tabs.onCreated.addListener(() => void updateOpenTabs());
 chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   const completed = changes.status === 'complete';
+  if (changes.url || changes.status) void updateOpenTabs();
   if (tabId === activeTabId && tab.windowId === windowId) {
     if (completed || (changes.url && (!activeOrigin || instanceOrigin(changes.url) !== activeOrigin))) load();
   } else if (completed && !reconnect.hidden && activeOrigin && instanceOrigin(tab.url) === activeOrigin) {
@@ -311,9 +377,11 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   }
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
+  void updateOpenTabs();
   if (tabId === sessionTabId && tabId !== activeTabId) {
     sessionTabId = undefined;
     load();
   }
 });
+chrome.tabs.onReplaced.addListener(() => void updateOpenTabs());
 load();
