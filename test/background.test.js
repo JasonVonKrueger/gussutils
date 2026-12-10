@@ -23,6 +23,7 @@ test('a record tab can use another signed-in tab and recover when that tab close
   let recordReady = false;
   let onMessage;
   let onClick;
+  let onWindowRemoved;
   const popups = [];
 
   globalThis.chrome = {
@@ -34,7 +35,9 @@ test('a record tab can use another signed-in tab and recover when that tab close
         effects.push(['create-window', options]);
         popups.push({ windowId: 9, url: options.url, incognito: options.incognito });
       },
-      update: async (id, options) => { effects.push(['focus-window', id, options]); }
+      update: async (id, options) => { effects.push(['focus-window', id, options]); },
+      remove: async (id) => { effects.push(['close-window', id]); },
+      onRemoved: { addListener: (fn) => { onWindowRemoved = fn; } }
     },
     tabs: {
       create: async (options) => {
@@ -123,6 +126,14 @@ test('a record tab can use another signed-in tab and recover when that tab close
     assert.deepEqual(effects, [
       ['create', { windowId: 1, url: newSetUrl + '&sysparm_query=application%3Dglobal' }]
     ]);
+    popups.push(
+      { windowId: 10, url: managerUrl + '&ownerWindowId=9' },
+      { windowId: 11, url: managerUrl + '&ownerWindowId=8' },
+      { windowId: 12, url: 'https://example.com/?ownerWindowId=9' }
+    );
+    effects.length = 0;
+    await onWindowRemoved(9);
+    assert.deepEqual(effects, [['close-window', 10]]);
   } finally {
     delete globalThis.chrome;
   }

@@ -332,5 +332,10 @@ el('close').addEventListener('click', () => window.close());
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && event.target !== el('search') && event.target !== el('search-mode')) window.close();
 });
-await watchTheme();
-await refresh();
+const owner = params.get('ownerWindowId');
+if (owner !== null && !await chrome.windows.get(Number(owner)).catch(() => null)) {
+  window.close();
+} else {
+  await watchTheme();
+  await refresh();
+}

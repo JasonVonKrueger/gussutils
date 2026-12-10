@@ -219,6 +219,20 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   await chrome.storage.session.remove(Object.keys(stored).filter((key) => key.startsWith(framePrefix(tabId))));
 });
 
+chrome.windows.onRemoved.addListener(async (windowId) => {
+  try {
+    const tabs = await chrome.tabs.query({ windowType: 'popup' });
+    const managers = tabs.filter((tab) => {
+      const [page, query] = (tab.pendingUrl || tab.url || '').split('?');
+      return page === managerUrl && new URLSearchParams(query).get('ownerWindowId') === String(windowId);
+    });
+    await Promise.allSettled([...new Set(managers.map((tab) => tab.windowId))]
+      .map((id) => chrome.windows.remove(id)));
+  } catch (error) {
+    console.error('Could not close the GUSS manager window.', error);
+  }
+});
+
 async function openFileTree(windowId, incognito) {
   const url = panelUrl + '?' + new URLSearchParams({ windowId });
   const tabs = await chrome.tabs.query({ windowType: 'popup' });
