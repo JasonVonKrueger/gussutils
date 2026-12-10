@@ -1,27 +1,31 @@
 :root {
   color-scheme: dark;
-  --canvas: #171a21;
-  --surface: #20242e;
-  --raised: #2a303d;
-  --border: #383f4e;
-  --text: #f0f1f5;
-  --muted: #adb5c5;
-  --accent: #83e3cb;
-  --accent-fill: #193e37;
-  --danger: #ffbcb1;
+  --canvas: #242322;
+  --surface: #353433;
+  --raised: #46413d;
+  --border: #514b55;
+  --text: #faf8f5;
+  --muted: #c7c3be;
+  --accent: #f8e8d2;
+  --accent-fill: #f8e8d2;
+  --accent-label: #121212;
+  --accent-hover: #ecd4b2;
+  --danger: #ffaaa7;
   font: 15px/1.45 system-ui, sans-serif;
 }
 
 :root.light {
   color-scheme: light;
-  --canvas: #f7f8fc;
-  --surface: #fff;
-  --raised: #e7ebf4;
-  --border: #cbd2e0;
-  --text: #222735;
-  --muted: #505a6f;
-  --accent: #075c4a;
-  --accent-fill: #dcf6ed;
+  --canvas: #ffffff;
+  --surface: #f2f5fa;
+  --raised: #ecedf5;
+  --border: #d0d7e1;
+  --text: #242a35;
+  --muted: #505b6d;
+  --accent: #1d5696;
+  --accent-fill: #f1f4f9;
+  --accent-label: #1d5696;
+  --accent-hover: #ecedf5;
   --danger: #962e25;
 }
 
@@ -53,7 +57,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   outline-offset: -2px;
 }
 button:disabled { opacity: .52; cursor: default; }
-.primary { background: var(--accent-fill); color: var(--accent); }
+.primary { background: var(--accent-fill); color: var(--accent-label); }
+.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.primary:focus-visible { outline-color: var(--accent-label); }
 
 header, .toolbar {
   display: flex;
