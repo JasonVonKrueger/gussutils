@@ -2,6 +2,7 @@ import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSet
 import { buildTree, findTreeFile } from '../lib/tree.js';
 import { instanceOrigin, recordFromUrl } from '../lib/urls.js';
 import { setupFileSearch } from './file-search.js';
+import { applyTheme, themeKey, watchTheme } from './theme.js';
 
 const setHeading = document.querySelector('#set-heading');
 const setName = document.querySelector('#set-name');
@@ -328,22 +329,23 @@ function bindMenuAction(selector, open) {
   });
 }
 
-bindMenuAction('#create-update-set', async () => {
-  const [tab] = await chrome.tabs.query({ active: true, windowId });
-  const origin = instanceOrigin(tab?.pendingUrl || tab?.url);
-  if (!origin) throw new Error('Open a signed-in ServiceNow tab to create an update set.');
-  await call(tab, origin, 'guss:create-update-set');
+bindMenuAction('#about-button', () => {
+  document.querySelector('#about-version').textContent = 'Version ' + chrome.runtime.getManifest().version;
+  document.querySelector('#about-dialog').showModal();
 });
-bindMenuAction('#about-button', () => openPopup(chrome.runtime.getURL('src/sidepanel/about.html'), 240));
+await watchTheme();
+for (const button of document.querySelectorAll('#about-dialog [data-theme]')) {
+  button.addEventListener('click', async () => {
+    const theme = button.dataset.theme;
+    applyTheme(theme);
+    try {
+      await chrome.storage.local.set({ [themeKey]: theme });
+    } catch (error) {
+      showNotice(error.message);
+    }
+  });
+}
 bindMenuAction('#refresh-files', () => load({ refresh: true }));
-bindMenuAction('#pick-update-set', async () => {
-  const [tab] = await chrome.tabs.query({ active: true, windowId });
-  const origin = instanceOrigin(tab?.pendingUrl || tab?.url);
-  if (!origin) throw new Error('Open a signed-in ServiceNow tab to browse update sets.');
-  const url = chrome.runtime.getURL('src/sidepanel/update-sets.html');
-  await openPopup(url + '?' + new URLSearchParams({ tabId: tab.id, origin }), 520);
-});
-
 bindMenuAction('#manage-update-sets', async () => {
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   const origin = instanceOrigin(tab?.pendingUrl || tab?.url);

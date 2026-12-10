@@ -55,7 +55,11 @@ test('a record tab can use another signed-in tab and recover when that tab close
           effects.push(['switch', id, message.updateSetId]);
           return { data: { status: 200 } };
         }
-        if (message.type === 'guss:bridge-get') return { data: { result: [] } };
+        if (message.type === 'guss:bridge-get') {
+          const result = message.path.startsWith('/api/now/table/sys_user_preference?')
+            ? [{ value: updateSetId }] : [];
+          return { data: { result } };
+        }
         const ready = id !== 1 || recordReady;
         return { data: { hasToken: ready, userId: ready ? userId : '' } };
       }
@@ -79,11 +83,8 @@ test('a record tab can use another signed-in tab and recover when that tab close
     assert.deepEqual(probes.splice(0), [1, 4]);
     assert.deepEqual(await send('guss:get', 4, { path: '/api/now/table/sys_update_set' }), { data: { result: [] } });
     assert.deepEqual(probes.splice(0), [4, 4]);
-    assert.match((await send('guss:test-switch', 1, { updateSetId: 'b'.repeat(32) })).error, /session token/);
-    assert.deepEqual(probes.splice(0), [1]);
-
-    const pickerUrl = 'chrome-extension://guss/src/sidepanel/update-sets.html?tabId=1';
-    assert.deepEqual(await send('guss:change-update-set', 1, { updateSetId }, pickerUrl),
+    const managerUrl = 'chrome-extension://guss/src/sidepanel/update-set-manager.html?tabId=1';
+    assert.deepEqual(await send('guss:manager-switch', 1, { updateSetId }, managerUrl),
       { data: { status: 200 } });
     assert.deepEqual(effects, [['switch', 4, updateSetId], ['reload', 1]]);
     probes.length = 0;
@@ -112,16 +113,16 @@ test('a record tab can use another signed-in tab and recover when that tab close
       ['activate', 6, { active: true }]
     ]);
 
-    const managerUrl = 'chrome-extension://guss/src/sidepanel/update-set-manager.html?tabId=1';
     assert.deepEqual(await openSet(managerUrl), { data: null });
     assert.deepEqual(effects.at(-1), ['activate', 6, { active: true }]);
     effects.length = 0;
-    assert.deepEqual(await send('guss:create-update-set', 1), { data: null });
+    assert.match((await send('guss:create-update-set', 1)).error, /Unsupported panel request/);
     assert.deepEqual(await send('guss:create-update-set', 1, {}, managerUrl), { data: null });
-    assert.match((await send('guss:create-update-set', 2)).error, /Open a ServiceNow tab/);
-    assert.deepEqual(effects, Array(2).fill([
-      'create', { windowId: 1, url: origin + '/sys_update_set.do?sys_id=-1&sysparm_stack=no' }
-    ]));
+    assert.match((await send('guss:create-update-set', 2, {}, managerUrl)).error, /Open a ServiceNow tab/);
+    const newSetUrl = origin + '/sys_update_set.do?sys_id=-1&sysparm_stack=no';
+    assert.deepEqual(effects, [
+      ['create', { windowId: 1, url: newSetUrl + '&sysparm_query=application%3Dglobal' }]
+    ]);
   } finally {
     delete globalThis.chrome;
   }

@@ -15,7 +15,10 @@ test('the popup follows ServiceNow tabs in its source window', async () => {
   const recordId = 'd'.repeat(32);
   const otherSetId = 'e'.repeat(32);
   let openTabs = [];
-  globalThis.document = { querySelector: () => element, addEventListener() {} };
+  globalThis.document = {
+    querySelector: () => element, querySelectorAll: () => [], addEventListener() {},
+    documentElement: { classList: { toggle() {} } }
+  };
   globalThis.document.createElement = () => ({
     append(child) {
       if (child.className === 'open-tab-badge') badges.push(child);
@@ -25,6 +28,7 @@ test('the popup follows ServiceNow tabs in its source window', async () => {
   });
   globalThis.location = { search: '?windowId=2' };
   globalThis.chrome = {
+    storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } },
     runtime: {
       sendMessage: async (request) => {
         messages.push(request);

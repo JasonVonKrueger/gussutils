@@ -45,7 +45,7 @@ button, input, select {
   background: var(--surface);
 }
 
-button, select { cursor: pointer; }
+button { cursor: pointer; }
 button { padding: .45rem .75rem; }
 button:hover:not(:disabled), button[aria-pressed="true"] { background: var(--raised); }
 button:focus-visible, input:focus-visible, select:focus-visible {
@@ -68,14 +68,13 @@ header, .toolbar {
 header { background: var(--surface); }
 h1 { font-size: 1.1rem; margin: 0; }
 h2 { font-size: clamp(1.25rem, 2.4vw, 1.85rem); margin: 0; overflow-wrap: anywhere; }
-#close, #theme { font-size: 1.15rem; line-height: 1; min-height: 2.25rem; }
-.toolbar label { color: var(--muted); }
-select { padding: .45rem; margin-left: .45rem; color: var(--text); max-width: 46vw; }
+#close { font-size: 1.15rem; line-height: 1; min-height: 2.25rem; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 #error { margin: 0; padding: .65rem 1.25rem; color: var(--danger); border-bottom: 1px solid var(--border); }
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(265px, 32%) minmax(0, 1fr); }
 aside { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--border); }
 .filters { padding: 1rem; border-bottom: 1px solid var(--border); }
+#search-mode { margin: 0 0 .5rem .4rem; padding: .35rem; max-width: 100%; }
 #search { width: 100%; padding: .65rem .75rem; background: var(--canvas); margin-bottom: .6rem; }
 #states { gap: .35rem; }
 #states button { padding: .35rem .55rem; font-size: .87rem; }
@@ -109,8 +108,7 @@ small { color: var(--muted); font-size: .82rem; }
 }
 .workspace { padding: clamp(1rem, 3vw, 2.5rem); overflow: auto; }
 .record-heading { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
-#context, #empty, #contents-status { color: var(--muted); }
-#context { margin: .35rem 0 1rem; }
+#empty, #contents-status { color: var(--muted); }
 .views { display: flex; gap: .4rem; margin: 1.25rem 0 1rem; border-bottom: 1px solid var(--border); }
 .views button { border: 0; border-radius: 0; background: transparent; border-bottom: 2px solid transparent; }
 .views button[aria-pressed="true"] { border-bottom-color: var(--accent); background: transparent; color: var(--accent); }

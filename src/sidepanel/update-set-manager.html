@@ -3,21 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Update set manager · GUSS</title>
+  <title>Global Update Set Manager · GUSS</title>
   <link rel="stylesheet" href="update-set-manager.css">
   <script type="module" src="update-set-manager.js"></script>
 </head>
 <body>
   <header>
-    <h1>Update set manager</h1>
+    <h1>Global Update Set Manager</h1>
     <div class="actions">
-      <button id="theme" type="button" aria-label="Toggle color theme" title="Toggle color theme">◐</button>
       <button id="refresh" type="button">Refresh</button>
       <button id="close" type="button" aria-label="Close manager" title="Close manager">×</button>
     </div>
   </header>
   <div class="toolbar">
-    <label for="scope">Scope <select id="scope"><option value="current">Current scope</option><option value="all">All scopes</option></select></label>
     <div class="actions">
       <button id="default-set" type="button" disabled>Use default set</button>
       <button id="new-set" class="primary" type="button">+ New update set</button>
@@ -27,11 +25,16 @@
   <main>
     <aside aria-label="Browse update sets">
       <div class="filters">
-        <input id="search" type="search" placeholder="Search update sets" aria-label="Search update sets">
+        <label for="search-mode">Search by</label>
+        <select id="search-mode">
+          <option value="name">Update set names</option>
+          <option value="contents">File contents</option>
+        </select>
+        <input id="search" type="search" placeholder="Search update set names" aria-label="Search update set names" maxlength="200">
         <div class="actions" id="states" role="group" aria-label="Filter by state">
-          <button type="button" data-state="in progress" aria-pressed="true">In progress</button>
+          <button type="button" data-state="in progress" aria-pressed="false">In progress</button>
           <button type="button" data-state="complete" aria-pressed="false">Complete</button>
-          <button type="button" data-state="all" aria-pressed="false">All</button>
+          <button type="button" data-state="all" aria-pressed="true">All</button>
           <button type="button" id="mine" aria-pressed="false" disabled>Mine</button>
         </div>
         <p id="status" role="status">Loading update sets…</p>
@@ -46,7 +49,6 @@
       <p id="empty" role="status">Select an update set to see its details.</p>
       <div id="selection" hidden>
         <div class="record-heading"><h2 id="name"></h2><span id="state" class="badge"></span></div>
-        <p id="context"></p>
         <div class="actions record-actions">
           <button id="make-current" class="primary" type="button"></button>
           <button id="open-record" type="button">Open record ↗</button>
@@ -56,7 +58,7 @@
           <button id="contents-button" type="button" aria-pressed="false">Contents <span id="count" class="badge" hidden></span></button>
         </div>
         <dl id="details" class="card">
-          <div><dt>Scope</dt><dd id="application"></dd></div>
+          <div><dt>State</dt><dd id="detail-state"></dd></div>
           <div><dt>Parent</dt><dd id="parent"></dd></div>
           <div><dt>Created by</dt><dd id="creator"></dd></div>
           <div><dt>Updated</dt><dd id="updated"></dd></div>

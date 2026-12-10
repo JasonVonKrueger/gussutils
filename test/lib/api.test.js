@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, loadUpdateSets, ROW_FETCH_LIMIT } from '../../src/lib/api.js';
+import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSetOverlaps, ROW_FETCH_LIMIT } from '../../src/lib/api.js';
 
 const userId = 'a'.repeat(32);
 const setId = 'b'.repeat(32);
@@ -120,47 +120,32 @@ test('keeps the source artifact query and flags possible truncation at the cap',
   await assert.rejects(loadArtifacts(assert.fail, 'invalid'), /Invalid update set ID/);
 });
 
-test('lists only in-progress top-level Global sets through the source query', async () => {
-  const payload = await loadUpdateSets(async (path) => {
-    const [pathname, params] = inspect(path);
-    assert.equal(pathname, '/api/now/table/sys_update_set');
-    assert.equal(params.sysparm_query,
-      'application=global^state=in progress^parent=NULL^base_update_set=NULL^ORDERBYname');
-    assert.equal(params.sysparm_limit, String(ROW_FETCH_LIMIT));
-    return { result: [
-      { sys_id: setId, name: ' Zulu ' },
-      { sys_id: userId, name: 'Alpha' },
-      { sys_id: 'bad', name: 'Invalid' }
-    ] };
-  });
-  assert.deepEqual(payload, {
-    updateSets: [{ sysId: userId, name: 'Alpha' }, { sysId: setId, name: 'Zulu' }],
-    truncated: false
-  });
-});
-
-test('manager resolves the current scope from a set outside the listing and retains application IDs', async () => {
+test('manager includes Global sets of every state and excludes scoped sets', async () => {
   const { loadManagerSets } = await import('../../src/lib/api.js');
-  const scopeId = 'c'.repeat(32);
+  const globalId = 'c'.repeat(32);
+  const childId = 'd'.repeat(32);
+  const scoped = { sys_id: setId, application: { value: 'x_app' }, state: 'in progress' };
   const listing = await loadManagerSets(async (path) => {
-    const [table] = inspect(path);
-    if (table.endsWith('/sys_update_set')) return { result: [] };
+    const [table, params] = inspect(path);
+    if (table.endsWith('/sys_update_set')) {
+      assert.equal(params.sysparm_query, 'application=global^ORDERBYDESCsys_updated_on^ORDERBYsys_id');
+      return { result: [
+        { sys_id: globalId, application: { value: 'global' }, state: 'complete' },
+        { sys_id: childId, application: 'global', state: 'ignore', parent: { value: globalId, display_value: 'Parent set' } },
+        scoped
+      ] };
+    }
     if (table.endsWith('/sys_user/' + userId)) return { result: { user_name: 'developer' } };
     if (table.endsWith('/sys_user_preference')) return { result: [{ value: setId }] };
     assert.equal(table, '/api/now/table/sys_update_set/' + setId);
-    return { result: {
-      sys_id: { value: setId },
-      state: { value: 'in progress', display_value: 'In progress' },
-      name: { value: 'Work in progress' },
-      application: { value: scopeId, display_value: 'My Application' },
-      parent: { value: null, display_value: '' }
-    } };
+    return { result: scoped };
   }, userId);
-  assert.equal(listing.currentId, setId);
-  assert.equal(listing.currentScope, scopeId);
+  assert.equal(listing.currentId, '');
   assert.equal(listing.userName, 'developer');
-  assert.equal(listing.updateSets[0].scope, 'My Application');
-  assert.equal(listing.updateSets[0].parent, '');
+  assert.deepEqual(listing.updateSets.map(({ sysId, state, parent }) => [sysId, state, parent]), [
+    [globalId, 'complete', ''],
+    [childId, 'ignore', 'Parent set']
+  ]);
 });
 
 test('manager counts all customer updates and keeps deleted updates in paginated contents', async () => {
@@ -184,6 +169,25 @@ test('manager counts all customer updates and keeps deleted updates in paginated
   }, setId, MANAGER_PAGE_SIZE);
   assert.equal(contents.more, true);
   assert.deepEqual(contents.records, Array(MANAGER_PAGE_SIZE).fill(deleted));
+});
+
+test('manager searches Global update set payloads and filters the selected set contents', async () => {
+  const { searchManagerContents, loadManagerContents } = await import('../../src/lib/api.js');
+  assert.deepEqual(await searchManagerContents(async (path) => {
+    const url = new URL(path, 'https://example.service-now.com');
+    assert.equal(url.pathname, '/api/now/stats/sys_update_xml');
+    assert.equal(url.searchParams.get('sysparm_group_by'), 'update_set');
+    assert.equal(url.searchParams.get('sysparm_query'), 'update_set.application=global^payloadCONTAINShello&world');
+    const match = { groupby_fields: [{ field: 'update_set', value: setId }] };
+    return { result: [match, match, { groupby_fields: [{ field: 'update_set', value: '' }] }] };
+  }, 'hello&world'), [setId]);
+  await loadManagerContents(async (path) => {
+    const [, params] = inspect(path);
+    assert.equal(params.sysparm_query, 'update_set=' + setId +
+      '^payloadCONTAINShello&world^ORDERBYDESCsys_updated_on^ORDERBYsys_id');
+    return { result: [] };
+  }, setId, 0, 'hello&world');
+  await assert.rejects(searchManagerContents(assert.fail, 'abc^ORname=test'), /without carets/);
 });
 
 test('content search stays scoped to the current set and limits large result lists', async () => {

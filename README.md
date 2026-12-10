@@ -16,9 +16,8 @@ Load the project folder directly. There is no build step. The extension has not 
 
 - **Browse files.** Expand an artifact group and select a file to open its underlying ServiceNow record. The arrow beside the update set name opens the update set record itself.
 - **Search the current update set.** Type in **Search files…**, then press Enter or click the magnifying glass. The dialog searches by file name or artifact type. Select **File contents** and enter at least three characters to search the stored update XML, including script text. Matching results can show a snippet.
-- **Switch update sets.** Choose **Change update set** from the hamburger menu for a quick picker of in-progress, top-level Global update sets.
-- **Browse other update sets.** Choose **Update set manager** from the hamburger menu to filter by scope, state, or creator, and to inspect record counts, details, and customer updates. Use **Make current** to switch to an in-progress set in your current application scope. Use **Use default set** to switch to that scope’s default set.
-- **Create an update set.** Choose **Create new update set** from the hamburger menu or **New update set** in the manager. Complete and save the new record in ServiceNow’s native form.
+- **Browse Global update sets.** Choose **Global Update Set Manager** from the hamburger menu to view Global sets in any state. Filter by state or creator, inspect customer updates, or make an in-progress Global set current.
+- **Create an update set.** Choose **New update set** in the Global Update Set Manager. Complete and save the new record in ServiceNow’s native form.
 
 GUSS uses your signed-in ServiceNow session and inherits its permissions. If the panel cannot find the session, use **Open ServiceNow home** when it appears, then sign in or refresh the ServiceNow tab. The file tree and its search exclude deleted artifacts. The manager’s **Contents** view includes customer updates for deletions.
 

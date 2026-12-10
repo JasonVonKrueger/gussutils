@@ -115,24 +115,6 @@ export async function loadUpdateSetOverlaps(request, updateSetId) {
   return { files: [...files.values()].filter(({ sets }) => sets.size), incomplete };
 }
 
-export async function loadUpdateSets(request) {
-  const data = await request(tablePath('sys_update_set', {
-    sysparm_no_count: 'true',
-    sysparm_query: 'application=global^state=in progress^parent=NULL^base_update_set=NULL^ORDERBYname',
-    sysparm_fields: 'sys_id,name,state',
-    sysparm_limit: ROW_FETCH_LIMIT
-  }));
-  const records = Array.isArray(data.result) ? data.result : [];
-  const updateSets = records
-    .filter((record) => isSysId(record?.sys_id))
-    .map((record) => ({
-      sysId: record.sys_id,
-      name: String(record.name || '').trim() || 'Unnamed Update Set'
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return { updateSets, truncated: records.length >= ROW_FETCH_LIMIT };
-}
-
 const managerFields = 'sys_id,name,state,application,parent,sys_created_by,sys_updated_on,description,is_default';
 
 function field(value) {
@@ -149,8 +131,6 @@ function managerSet(record) {
     name: display(record.name) || 'Unnamed Update Set',
     state: field(record.state),
     stateLabel: display(record.state),
-    scopeId: field(record.application),
-    scope: display(record.application),
     parent: display(record.parent),
     creator: field(record.sys_created_by),
     updated: field(record.sys_updated_on),
@@ -167,26 +147,27 @@ export async function loadManagerSets(request, userId) {
       sysparm_fields: managerFields,
       sysparm_no_count: 'true',
       sysparm_limit: ROW_FETCH_LIMIT,
-      sysparm_query: 'ORDERBYDESCsys_updated_on^ORDERBYsys_id'
+      sysparm_query: 'application=global^ORDERBYDESCsys_updated_on^ORDERBYsys_id'
     })),
     request(tablePath('sys_user/' + userId, { sysparm_fields: 'user_name' }))
       .catch(() => null),
     loadCurrentUpdateSetId(request, userId).catch(() => '')
   ]);
   const records = listing.result || [];
-  const updateSets = records.map(managerSet).filter((set) => isSysId(set.sysId));
+  const updateSets = records.filter((record) => field(record.application) === 'global')
+    .map(managerSet).filter((set) => isSysId(set.sysId));
   let current = updateSets.find((set) => set.sysId === currentId);
   if (currentId && !current) {
     const data = await request(tablePath('sys_update_set/' + currentId, {
       sysparm_display_value: 'all', sysparm_fields: managerFields
     })).catch(() => null);
-    if (data?.result) {
+    if (field(data?.result?.application) === 'global') {
       current = managerSet(data.result);
       updateSets.unshift(current);
     }
   }
   return {
-    updateSets, currentId, currentScope: current?.scopeId ?? null,
+    updateSets, currentId: current?.sysId || '',
     userName: user?.result?.user_name || '', truncated: records.length >= ROW_FETCH_LIMIT
   };
 }
@@ -209,7 +190,24 @@ export async function loadManagerCounts(request, ids) {
   return counts;
 }
 
-export async function loadManagerContents(request, updateSetId, offset) {
+function payloadFilter(term) {
+  if (typeof term !== 'string' || term.length < 3 || term.length > 200 || /[\r\n^]/.test(term)) {
+    throw new Error('Enter 3–200 characters without carets or line breaks.');
+  }
+  return 'payloadCONTAINS' + term;
+}
+
+export async function searchManagerContents(request, term) {
+  const data = await request('/api/now/stats/sys_update_xml?' + new URLSearchParams({
+    sysparm_query: 'update_set.application=global^' + payloadFilter(term),
+    sysparm_count: 'true',
+    sysparm_group_by: 'update_set'
+  }));
+  return [...new Set((data.result || []).map((group) =>
+    group.groupby_fields?.find(({ field }) => field === 'update_set')?.value).filter(isSysId))];
+}
+
+export async function loadManagerContents(request, updateSetId, offset, term = '') {
   if (!isSysId(updateSetId) || !Number.isSafeInteger(offset) || offset < 0) {
     throw new Error('Invalid contents request.');
   }
@@ -218,7 +216,8 @@ export async function loadManagerContents(request, updateSetId, offset) {
     sysparm_no_count: 'true',
     sysparm_limit: MANAGER_PAGE_SIZE + 1,
     sysparm_offset: offset,
-    sysparm_query: 'update_set=' + updateSetId + '^ORDERBYDESCsys_updated_on^ORDERBYsys_id',
+    sysparm_query: 'update_set=' + updateSetId + (term ? '^' + payloadFilter(term) : '') +
+      '^ORDERBYDESCsys_updated_on^ORDERBYsys_id',
     sysparm_fields: 'sys_id,type,target_name,name,action,sys_updated_on'
   }));
   const records = data.result || [];
@@ -229,14 +228,11 @@ export const FILE_SEARCH_LIMIT = 30;
 
 export async function searchArtifactContents(request, updateSetId, term) {
   if (!isSysId(updateSetId)) throw new Error('Invalid update set ID.');
-  if (term.length < 3 || term.length > 200 || /[\r\n^]/.test(term)) {
-    throw new Error('Enter 3–200 characters without carets or line breaks.');
-  }
   const data = await request(tablePath('sys_update_xml', {
     sysparm_display_value: 'true',
     sysparm_no_count: 'true',
     sysparm_limit: FILE_SEARCH_LIMIT + 1,
-    sysparm_query: 'update_set=' + updateSetId + '^action!=DELETE^payloadCONTAINS' + term +
+    sysparm_query: 'update_set=' + updateSetId + '^action!=DELETE^' + payloadFilter(term) +
       '^ORDERBYtype^ORDERBYtarget_name^ORDERBYsys_id',
     sysparm_fields: 'sys_id,type,target_name,name,payload'
   }));

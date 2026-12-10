@@ -1,5 +1,6 @@
 import { MANAGER_PAGE_SIZE } from '../lib/api.js';
 import { isSysId } from '../lib/urls.js';
+import { watchTheme } from './theme.js';
 
 const el = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -10,12 +11,15 @@ const counts = new Map();
 const pendingCounts = new Set();
 let listing;
 let selected;
-let state = 'in progress';
+let state = 'all';
 let view = 'details';
 let page = 0;
 let offset = 0;
 let contentsRun = 0;
 let busy = false;
+let searchRun = 0;
+let searchTimer;
+let contentSearch;
 
 async function request(type, fields) {
   const response = await chrome.runtime.sendMessage({ type, tabId, origin, ...fields });
@@ -35,24 +39,19 @@ function element(tag, text, className) {
   return node;
 }
 
-function scopeName(set) {
-  return set.scope || 'Global';
-}
-
 function matchingSets() {
-  const term = el('search').value.trim().toLowerCase();
-  const scope = el('scope').value;
+  const term = el('search').value.trim();
   const mine = el('mine').getAttribute('aria-pressed') === 'true';
   return listing.updateSets.filter((set) =>
-    (scope === 'all' || set.scopeId === (scope === 'current' ? listing.currentScope : scope)) &&
     (state === 'all' || set.state === state) &&
     (!mine || set.creator === listing.userName) &&
-    set.name.toLowerCase().includes(term));
+    (!term || (el('search-mode').value === 'contents'
+      ? contentSearch?.ids.has(set.sysId) : set.name.toLowerCase().includes(term.toLowerCase()))));
 }
 
 function defaultSet() {
   return listing?.updateSets.find((set) =>
-    set.isDefault && set.state === 'in progress' && set.scopeId === listing.currentScope);
+    set.isDefault && set.state === 'in progress');
 }
 
 function renderActions() {
@@ -61,16 +60,15 @@ function renderActions() {
   el('refresh').disabled = busy;
   el('new-set').disabled = busy;
   el('make-current').disabled = busy || !selected || selected.sysId === listing.currentId ||
-    selected.state !== 'in progress' || selected.scopeId !== listing.currentScope;
-  el('make-current').title = selected && selected.scopeId !== listing.currentScope
-    ? 'Switch to this application scope in ServiceNow first.' : '';
+    selected.state !== 'in progress';
 }
 
 function renderList(matches) {
   const start = page * MANAGER_PAGE_SIZE;
   const visible = matches.slice(start, start + MANAGER_PAGE_SIZE);
-  el('status').textContent = matches.length + (matches.length === 1 ? ' set' : ' sets') +
-    (listing.truncated ? ' · Results may be incomplete' : '');
+  el('status').textContent = contentSearch?.status ||
+    matches.length + (matches.length === 1 ? ' set' : ' sets') +
+      (listing.truncated ? ' · Results may be incomplete' : '');
   el('sets').replaceChildren(...visible.map((set) => {
     const item = element('li', '');
     const button = element('button', '', 'set-row');
@@ -80,7 +78,7 @@ function renderList(matches) {
     const label = element('span', '', 'row-label');
     const name = element('strong', set.name);
     name.title = set.name;
-    label.append(name, element('small', [scopeName(set), set.updated.slice(0, 10)].filter(Boolean).join(' · ')));
+    label.append(name, element('small', set.updated.slice(0, 10)));
     const badge = element('span', counts.get(set.sysId) ?? '—', 'badge');
     badge.dataset.countFor = set.sysId;
     button.append(label, badge);
@@ -139,10 +137,10 @@ function selectSet(set) {
   }
   const current = set.sysId === listing.currentId;
   el('name').textContent = set.name;
-  el('state').textContent = set.stateLabel || 'Unknown state';
-  el('context').textContent = scopeName(set) + (current ? ' · Your current update set' : '');
+  const stateLabel = set.stateLabel || 'Unknown state';
+  el('state').textContent = stateLabel;
+  el('detail-state').textContent = stateLabel;
   el('make-current').textContent = current ? 'Current update set' : 'Make current';
-  el('application').textContent = scopeName(set);
   el('parent').textContent = set.parent || 'None';
   el('creator').textContent = set.creator || '—';
   el('updated').textContent = set.updated || '—';
@@ -170,9 +168,12 @@ async function loadContents() {
   el('records').replaceChildren();
   el('record-pages').hidden = true;
   try {
-    const { records, more } = await request('guss:manager-contents', { updateSetId: selected.sysId, offset });
+    const term = contentSearch?.ids.has(selected.sysId) ? contentSearch.term : '';
+    const { records, more } = await request('guss:manager-contents', { updateSetId: selected.sysId, offset, term });
     if (run !== contentsRun) return;
-    el('contents-status').textContent = records.length ? '' : 'No customer updates on this page.';
+    el('contents-status').textContent = term
+      ? (records.length ? 'Showing files matching your search.' : 'No matching files on this page.')
+      : (records.length ? '' : 'No customer updates on this page.');
     el('records').append(...records.map((record) => {
       const row = element('li', '', 'content-row');
       const button = element('button', record.target_name || record.name || 'Customer update');
@@ -231,23 +232,13 @@ async function refresh() {
   return runAction(async () => {
     el('status').textContent = 'Loading update sets…';
     try {
-      const previousScope = el('scope').value;
       listing = await request('guss:manager-list');
       counts.clear();
       pendingCounts.clear();
-      const scopes = new Map(listing.updateSets.map((set) => [set.scopeId, scopeName(set)]));
-      const options = [...scopes].sort((a, b) => a[1].localeCompare(b[1]))
-        .map(([id, name]) => new Option(name, id));
-      el('scope').replaceChildren(new Option('All scopes', 'all'), ...options);
-      if (listing.currentId && scopes.has(listing.currentScope)) {
-        el('scope').prepend(new Option('Current scope', 'current'));
-      }
-      if (Array.from(el('scope').options).some((option) => option.value === previousScope)) {
-        el('scope').value = previousScope;
-      }
       el('mine').disabled = !listing.userName;
       if (!listing.userName) el('mine').setAttribute('aria-pressed', 'false');
-      render({ preferCurrent: !selected });
+      if (contentSearch) searchSets();
+      else render({ preferCurrent: !selected });
     } catch (error) {
       if (listing) render({ keepSelection: true });
       else el('status').textContent = 'Unable to load update sets.';
@@ -263,9 +254,11 @@ function changeSet(set) {
     listing.currentId = set.sysId;
     if (!matchingSets().some((item) => item.sysId === set.sysId)) {
       el('search').value = '';
-      el('scope').value = 'current';
+      clearTimeout(searchTimer);
+      searchRun++;
+      contentSearch = undefined;
       el('mine').setAttribute('aria-pressed', 'false');
-      state = 'in progress';
+      state = 'all';
       stateButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.state === state)));
     }
     render({ preferCurrent: true });
@@ -278,11 +271,40 @@ function resetList() {
   render();
 }
 
-el('search').addEventListener('input', resetList);
-el('scope').addEventListener('change', () => {
-  page = 0;
-  render({ preferCurrent: el('scope').value === 'current' });
-});
+function searchSets() {
+  clearTimeout(searchTimer);
+  const run = ++searchRun;
+  const term = el('search').value.trim();
+  const searchContents = el('search-mode').value === 'contents';
+  const label = searchContents ? 'Search file contents' : 'Search update set names';
+  el('search').placeholder = label;
+  el('search').setAttribute('aria-label', label);
+  contentSearch = undefined;
+  if (searchContents && term) {
+    const valid = term.length >= 3 && term.length <= 200 && !/[\r\n^]/.test(term);
+    contentSearch = {
+      ids: new Set(), term,
+      status: valid ? 'Searching file contents…' : 'Enter 3–200 characters without carets or line breaks.'
+    };
+    if (valid) {
+      searchTimer = setTimeout(async () => {
+        try {
+          const ids = await request('guss:manager-search-contents', { term });
+          if (run !== searchRun) return;
+          contentSearch = { ids: new Set(ids), term };
+        } catch (error) {
+          if (run !== searchRun) return;
+          contentSearch.status = error.message;
+        }
+        resetList();
+      }, 250);
+    }
+  }
+  resetList();
+}
+
+el('search').addEventListener('input', searchSets);
+el('search-mode').addEventListener('change', searchSets);
 for (const button of stateButtons) {
   button.addEventListener('click', () => {
     state = button.dataset.state;
@@ -307,12 +329,8 @@ el('open-record').addEventListener('click', () => void runAction(() =>
 el('new-set').addEventListener('click', () => void runAction(() => request('guss:create-update-set')));
 el('refresh').addEventListener('click', refresh);
 el('close').addEventListener('click', () => window.close());
-el('theme').setAttribute('aria-pressed', 'false');
-el('theme').addEventListener('click', () => {
-  document.documentElement.classList.toggle('light');
-  el('theme').setAttribute('aria-pressed', String(document.documentElement.classList.contains('light')));
-});
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && event.target !== el('search')) window.close();
+  if (event.key === 'Escape' && event.target !== el('search') && event.target !== el('search-mode')) window.close();
 });
+await watchTheme();
 await refresh();

@@ -16,13 +16,10 @@
         </summary>
         <div class="menu-items">
           <button type="button" disabled>New file</button>
-          <button type="button" disabled>Local update sets</button>
-          <button id="create-update-set" type="button">Create new update set</button>
           <button id="refresh-files" type="button">Refresh files</button>
-          <button id="manage-update-sets" type="button">Update set manager</button>
-          <button id="pick-update-set" type="button">Change update set</button>
+          <button id="manage-update-sets" type="button">Global Update Set Manager</button>
           <hr>
-          <button id="about-button" type="button">About</button>
+          <button id="about-button" type="button" aria-haspopup="dialog">About</button>
         </div>
       </details>
       <h1>GUSS</h1>
@@ -54,6 +51,17 @@
     <button id="reconnect" type="button" hidden>Open ServiceNow home</button>
     <ul id="tree" aria-label="Update set files"></ul>
   </main>
+  <dialog id="about-dialog" aria-labelledby="about-title" aria-describedby="about-version">
+    <h2 id="about-title">Global Update Set Studio</h2>
+    <p id="about-version"></p>
+    <div class="theme-options" role="group" aria-label="File tree theme">
+      <button type="button" data-theme="light" aria-pressed="false">Light mode</button>
+      <button type="button" data-theme="dark" aria-pressed="true">Dark mode</button>
+    </div>
+    <form method="dialog">
+      <button type="submit" autofocus>Close</button>
+    </form>
+  </dialog>
   <dialog id="file-search-dialog" aria-labelledby="file-search-title">
     <div class="file-search-heading">
       <h2 id="file-search-title">Search update set</h2>

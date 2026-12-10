@@ -1,9 +1,8 @@
-import { loadCurrentUpdateSetId, loadManagerContents, loadManagerCounts, loadManagerSets, loadUpdateSets } from './lib/api.js';
+import { loadCurrentUpdateSetId, loadManagerContents, loadManagerCounts, loadManagerSets, searchManagerContents } from './lib/api.js';
 import { buildRecordUrl, instanceOrigin, isSysId, recordFromUrl } from './lib/urls.js';
 
-const updateSetsUrl = chrome.runtime.getURL('src/sidepanel/update-sets.html');
 const managerUrl = chrome.runtime.getURL('src/sidepanel/update-set-manager.html');
-const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents'];
+const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents', 'guss:manager-search-contents'];
 const managerMessages = [...managerReads, 'guss:create-update-set', 'guss:manager-switch',
   'guss:open-update-set', 'guss:open-record'];
 const panelUrl = chrome.runtime.getURL('src/sidepanel/index.html');
@@ -121,7 +120,7 @@ async function changeUpdateSet(tab, origin, frameTabId, frame, updateSetId, conf
   const result = await sendToFrame(frameTabId, origin, frame, {
     type: 'guss:bridge-switch', updateSetId
   });
-  if (confirm) await confirm();
+  await confirm();
   const currentTab = await chrome.tabs.get(tab.id).catch(() => null);
   if (instanceOrigin(currentTab?.pendingUrl || currentTab?.url) === origin) {
     await chrome.tabs.reload(tab.id);
@@ -129,7 +128,7 @@ async function changeUpdateSet(tab, origin, frameTabId, frame, updateSetId, conf
   return result;
 }
 
-async function handlePanel(message) {
+async function handlePanel(message, fromManager) {
   if (!Number.isInteger(message.tabId)) throw new Error('No active ServiceNow tab.');
   const tab = await chrome.tabs.get(message.tabId);
   const origin = instanceOrigin(tab.pendingUrl || tab.url);
@@ -144,31 +143,31 @@ async function handlePanel(message) {
     return;
   }
 
-  if (message.type === 'guss:create-update-set') {
-    const query = new URLSearchParams({ sys_id: '-1', sysparm_stack: 'no' });
+  if (fromManager && message.type === 'guss:create-update-set') {
+    const query = new URLSearchParams({ sys_id: '-1', sysparm_stack: 'no', sysparm_query: 'application=global' });
     await chrome.tabs.create({ windowId: tab.windowId, url: origin + '/sys_update_set.do?' + query });
     return;
   }
 
   const frames = await inspectFrames(tab.id, origin);
-  const switching = ['guss:change-update-set', 'guss:manager-switch'].includes(message.type);
-  if (managerReads.includes(message.type) || message.type === 'guss:list-update-sets' || switching) {
+  const switching = fromManager && message.type === 'guss:manager-switch';
+  if (fromManager && (managerReads.includes(message.type) || switching)) {
     if (switching && !isSysId(message.updateSetId)) {
       throw new Error('Invalid update set ID.');
     }
     const context = await findReadContext(tab, origin, frames);
     const readFrames = context.tabId === tab.id ? frames : await inspectFrames(context.tabId, origin);
     const frame = readFrames.find((candidate) => candidate.hasToken);
-    if (!frame) throw new Error('The ServiceNow session frame is unavailable. Reopen the picker.');
+    if (!frame) throw new Error('The ServiceNow session frame is unavailable. Reopen the manager.');
     const request = (path) => sendToFrame(context.tabId, origin, frame, {
       type: 'guss:bridge-get', path
     });
     if (switching) {
-      const confirm = message.type === 'guss:manager-switch' ? async () => {
+      const confirm = async () => {
         if (await loadCurrentUpdateSetId(request, context.userId) !== message.updateSetId) {
           throw new Error('ServiceNow did not confirm the new current update set. Refresh and try again.');
         }
-      } : undefined;
+      };
       return changeUpdateSet(tab, origin, context.tabId, frame, message.updateSetId, confirm);
     }
     switch (message.type) {
@@ -177,9 +176,9 @@ async function handlePanel(message) {
       case 'guss:manager-counts':
         return loadManagerCounts(request, message.ids);
       case 'guss:manager-contents':
-        return loadManagerContents(request, message.updateSetId, message.offset);
-      default:
-        return loadUpdateSets(request);
+        return loadManagerContents(request, message.updateSetId, message.offset, message.term);
+      case 'guss:manager-search-contents':
+        return searchManagerContents(request, message.term);
     }
   }
   if (message.type === 'guss:read-context') {
@@ -196,21 +195,17 @@ async function handlePanel(message) {
   if (message.type === 'guss:get') {
     return sendToFrame(tab.id, origin, frame, { type: 'guss:bridge-get', path: message.path });
   }
-  if (message.type === 'guss:test-switch' && isSysId(message.updateSetId)) {
-    return changeUpdateSet(tab, origin, tab.id, frame, message.updateSetId);
-  }
   throw new Error('Unsupported panel request.');
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
+  const fromManager = sender.url?.split('?')[0] === managerUrl;
   if (message?.type === 'guss:register-frame') {
     registerFrame(sender).then(() => respond({})).catch(() => respond({ error: 'Frame registration failed.' }));
   } else if (sender.url?.split('?')[0] === panelUrl ||
-      (sender.url?.split('?')[0] === managerUrl && managerMessages.includes(message?.type)) ||
-      (sender.url?.split('?')[0] === updateSetsUrl &&
-        ['guss:list-update-sets', 'guss:change-update-set'].includes(message?.type))) {
-    handlePanel(message).then((data) => respond({ data: data ?? null })).catch((error) => {
+      (fromManager && managerMessages.includes(message?.type))) {
+    handlePanel(message, fromManager).then((data) => respond({ data: data ?? null })).catch((error) => {
       respond({ error: error.message, code: error.code ?? null });
     });
   } else {
