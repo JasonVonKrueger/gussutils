@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRecordUrl, instanceOrigin, isSafeTableName, isSysId, parseTargetFromName, recordFromUrl } from '../../src/lib/urls.js';
+import { buildNewRecordUrl, buildRecordUrl, instanceOrigin, isSafeTableName, isSysId, parseTargetFromName, recordFromUrl } from '../../src/lib/urls.js';
 
 const id = 'ABCDEF0123456789abcdef0123456789';
 const origin = 'https://example.service-now.com';
@@ -55,4 +55,12 @@ test('identifies the same record in classic and wrapped Polaris URLs', () => {
   assert.equal(recordFromUrl(wrapper + '%GG'), null);
   assert.equal(recordFromUrl(wrapper + encodeURIComponent('/other.service-now.com/' + target)), null);
   assert.equal(recordFromUrl(origin + '/sys_script.do?sys_id=-1'), null);
+});
+
+test('builds a blank new-record form URL only for valid origins and tables', () => {
+  assert.equal(buildNewRecordUrl(origin + '/now/nav/ui/home', 'sys_script_include'),
+    origin + '/sys_script_include.do?sys_id=-1&sysparm_stack=no');
+  assert.equal(buildNewRecordUrl('https://example.com', 'sys_script'), '');
+  assert.equal(buildNewRecordUrl(origin, 'sys_script.do?x=1'), '');
+  assert.equal(buildNewRecordUrl(origin, ''), '');
 });

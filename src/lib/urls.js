@@ -38,6 +38,13 @@ export function buildRecordUrl(instance, tableName, targetSysId, { standalone = 
     (standalone ? '&sysparm_use_polaris=false' : '');
 }
 
+// A blank form for a new record. ServiceNow saves it to the user's current update set.
+export function buildNewRecordUrl(instance, tableName) {
+  const origin = instanceOrigin(instance);
+  if (!origin || !isSafeTableName(tableName)) return '';
+  return origin + '/' + tableName + '.do?sys_id=-1&sysparm_stack=no';
+}
+
 export function recordFromUrl(address) {
   const origin = instanceOrigin(address);
   if (!origin) return null;

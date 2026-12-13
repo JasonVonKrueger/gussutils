@@ -15,7 +15,7 @@
           <span class="menu-icon" aria-hidden="true"></span>
         </summary>
         <div class="menu-items">
-          <button type="button" disabled>New file</button>
+          <button id="new-file" type="button" aria-haspopup="dialog" disabled>New file…</button>
           <button id="refresh-files" type="button">Refresh files</button>
           <button id="manage-update-sets" type="button">Global Update Set Manager</button>
           <hr>
@@ -61,6 +61,33 @@
     <form method="dialog">
       <button type="submit" autofocus>Close</button>
     </form>
+  </dialog>
+  <dialog id="new-file-dialog" aria-labelledby="new-file-title">
+    <div class="file-search-heading">
+      <h2 id="new-file-title">New file</h2>
+      <form method="dialog">
+        <button class="icon-button" type="submit" aria-label="Close new file">×</button>
+      </form>
+    </div>
+    <p id="new-file-set"></p>
+    <p id="new-file-warning" role="alert" hidden></p>
+    <div id="new-file-filter-row" class="file-search-controls">
+      <input id="new-file-filter" type="search" autocomplete="off" maxlength="200"
+        aria-label="Filter file types" placeholder="Filter types…" autofocus>
+    </div>
+    <p id="new-file-status" role="status"></p>
+    <ul id="new-file-types" aria-label="File types"></ul>
+    <form id="new-file-add" class="file-search-controls" aria-label="Add a file type" hidden>
+      <input id="new-file-label" autocomplete="off" maxlength="80"
+        aria-label="Label" placeholder="Label, e.g. Widget">
+      <input id="new-file-table" autocomplete="off" maxlength="80" spellcheck="false"
+        aria-label="Table name" placeholder="Table name, e.g. sp_widget">
+      <button type="submit">Add</button>
+    </form>
+    <div class="new-file-footer">
+      <button id="new-file-reset" type="button" hidden>Reset to built-in types</button>
+      <button id="new-file-edit" type="button" disabled>Edit types</button>
+    </div>
   </dialog>
   <dialog id="file-search-dialog" aria-labelledby="file-search-title">
     <div class="file-search-heading">

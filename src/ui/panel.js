@@ -2,6 +2,7 @@ import { loadArtifacts, loadCurrentUpdateSetId, loadUpdateSetInfo, loadUpdateSet
 import { buildTree, findTreeFile } from '../lib/tree.js';
 import { instanceOrigin, recordFromUrl } from '../lib/urls.js';
 import { setupFileSearch } from './file-search.js';
+import { setupNewFile } from './new-file.js';
 import { applyTheme, themeKey, watchTheme } from './theme.js';
 
 const setHeading = document.querySelector('#set-heading');
@@ -22,6 +23,7 @@ let setKey = '';
 let renderedTree;
 let openTabScan = 0;
 const fileSearch = setupFileSearch();
+const newFile = setupNewFile();
 
 function showNotice(message) {
   notice.textContent = message;
@@ -172,6 +174,7 @@ function clearTree() {
   tree.replaceChildren();
   setHeading.hidden = true;
   fileSearch.setContext(null);
+  newFile.setContext(null);
   setKey = '';
 }
 
@@ -262,6 +265,11 @@ async function load({ refresh = false } = {}) {
       request: (path) => call({ id: context.readTabId }, origin, 'guss:get', { path }),
       open: (fields) => call(context.tab, origin, 'guss:open-record', fields)
     });
+    newFile.setContext({
+      origin, name: info.name, userId,
+      request: (path) => call({ id: context.readTabId }, origin, 'guss:get', { path }),
+      create: (tableName) => call(context.tab, origin, 'guss:new-record', { tableName })
+    });
     meta.textContent = nodes.length ? '' : 'No artifacts found in current update set.';
     if (artifacts.truncated) {
       showNotice('This update set has ' + ROW_FETCH_LIMIT + '+ artifacts. The file list may be incomplete.');
@@ -345,6 +353,7 @@ for (const button of document.querySelectorAll('#about-dialog [data-theme]')) {
     }
   });
 }
+bindMenuAction('#new-file', () => newFile.open());
 bindMenuAction('#refresh-files', () => load({ refresh: true }));
 bindMenuAction('#manage-update-sets', async () => {
   const [tab] = await chrome.tabs.query({ active: true, windowId });

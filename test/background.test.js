@@ -123,8 +123,14 @@ test('a record tab can use another signed-in tab and recover when that tab close
     assert.deepEqual(await send('guss:create-update-set', 1, {}, managerUrl), { data: null });
     assert.match((await send('guss:create-update-set', 2, {}, managerUrl)).error, /Open a ServiceNow tab/);
     const newSetUrl = origin + '/sys_update_set.do?sys_id=-1&sysparm_stack=no';
+    assert.deepEqual(await send('guss:new-record', 1, { tableName: 'sys_script_include' }), { data: null });
+    assert.match((await send('guss:new-record', 1, { tableName: '../x' })).error, /Invalid table name/);
+    // The manager window cannot create records; the request is ignored.
+    assert.equal(onMessage({ type: 'guss:new-record', tabId: 1, origin, tableName: 'sys_script' },
+      { id: 'guss', url: managerUrl }, () => assert.fail('unexpected response')), undefined);
     assert.deepEqual(effects, [
-      ['create', { windowId: 1, url: newSetUrl + '&sysparm_query=application%3Dglobal' }]
+      ['create', { windowId: 1, url: newSetUrl + '&sysparm_query=application%3Dglobal' }],
+      ['create', { windowId: 1, url: origin + '/sys_script_include.do?sys_id=-1&sysparm_stack=no' }]
     ]);
     popups.push(
       { windowId: 10, url: managerUrl + '&ownerWindowId=9' },

@@ -209,3 +209,43 @@ test('content search stays scoped to the current set and limits large result lis
   await assert.rejects(searchArtifactContents(unused, setId, 'test^ORnameLIKEfoo'), /without carets/);
   await assert.rejects(searchArtifactContents(unused, 'invalid', 'test'), /Invalid update set ID/);
 });
+
+test('a table lookup returns its label, or null when the table does not exist', async () => {
+  const { loadTableLabel } = await import('../../src/lib/api.js');
+  const lookup = (rows) => async (path) => {
+    const url = new URL(path, 'https://x');
+    assert.equal(url.pathname, '/api/now/table/sys_db_object');
+    assert.equal(url.searchParams.get('sysparm_query'), 'name=sp_widget');
+    return { result: rows };
+  };
+  assert.equal(await loadTableLabel(lookup([{ label: 'Widget' }]), 'sp_widget'), 'Widget');
+  assert.equal(await loadTableLabel(lookup([{ label: '' }]), 'sp_widget'), 'sp_widget');
+  assert.equal(await loadTableLabel(lookup([]), 'sp_widget'), null);
+  await assert.rejects(loadTableLabel(lookup([]), 'sp_widget^ORname=x'), /Invalid table name/);
+});
+
+test('the current application scope is read from the user preference', async () => {
+  const { loadCurrentScope } = await import('../../src/lib/api.js');
+  const scopeId = 'c'.repeat(32);
+  const reader = (preference, scope) => async (path) => {
+    const url = new URL(path, 'https://x');
+    if (url.pathname.endsWith('/sys_user_preference')) {
+      assert.equal(url.searchParams.get('sysparm_query'),
+        'name=apps.current_app^user=' + userId + '^ORDERBYDESCsys_updated_on');
+      return { result: preference === undefined ? [] : [{ value: preference }] };
+    }
+    assert.equal(url.pathname, '/api/now/table/sys_scope/' + scopeId);
+    if (!scope) throw new Error('HTTP 403');
+    return { result: scope };
+  };
+  assert.deepEqual(await loadCurrentScope(reader(undefined), userId), { global: true, name: 'Global' });
+  assert.deepEqual(await loadCurrentScope(reader('global'), userId), { global: true, name: 'Global' });
+  assert.deepEqual(await loadCurrentScope(reader(scopeId, { name: 'UpTime', scope: 'x_up' }), userId),
+    { global: false, name: 'UpTime' });
+  assert.deepEqual(await loadCurrentScope(reader(scopeId, { name: 'Global', scope: 'global' }), userId),
+    { global: true, name: 'Global' });
+  assert.deepEqual(await loadCurrentScope(reader(scopeId), userId),
+    { global: false, name: 'a scoped application' });
+  await assert.rejects(loadCurrentScope(reader('bad value'), userId), /current application/);
+  await assert.rejects(loadCurrentScope(reader('global'), 'nope'), /signed-in/);
+});

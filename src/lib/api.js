@@ -1,4 +1,4 @@
-import { isSysId } from './urls.js';
+import { isSafeTableName, isSysId } from './urls.js';
 
 export const ROW_FETCH_LIMIT = 10000;
 
@@ -238,4 +238,34 @@ export async function searchArtifactContents(request, updateSetId, term) {
   }));
   const records = data.result || [];
   return { records: records.slice(0, FILE_SEARCH_LIMIT), truncated: records.length > FILE_SEARCH_LIMIT };
+}
+
+// The table's label, or null when the instance has no table by that name.
+export async function loadTableLabel(request, tableName) {
+  if (!isSafeTableName(tableName)) throw new Error('Invalid table name.');
+  const data = await request(tablePath('sys_db_object', {
+    sysparm_query: 'name=' + tableName,
+    sysparm_fields: 'label',
+    sysparm_limit: '1'
+  }));
+  const row = data.result?.[0];
+  return row ? String(row.label || '').trim() || tableName : null;
+}
+
+// The user's current application. ServiceNow saves new records to that
+// application's current update set, so a scoped app bypasses the Global set.
+export async function loadCurrentScope(request, userId) {
+  if (!isSysId(userId)) throw new Error('Unable to identify the signed-in ServiceNow user.');
+  const data = await request(tablePath('sys_user_preference', {
+    sysparm_query: 'name=apps.current_app^user=' + userId + '^ORDERBYDESCsys_updated_on',
+    sysparm_fields: 'value',
+    sysparm_limit: '1'
+  }));
+  const value = String(data.result?.[0]?.value || '').trim();
+  if (!value || value.toLowerCase() === 'global') return { global: true, name: 'Global' };
+  if (!isSysId(value)) throw new Error('Unable to read the current application.');
+  const scope = await request(tablePath('sys_scope/' + value, { sysparm_fields: 'name,scope' }))
+    .catch(() => null);
+  if (scope?.result?.scope === 'global') return { global: true, name: 'Global' };
+  return { global: false, name: scope?.result?.name || 'a scoped application' };
 }

@@ -1,5 +1,5 @@
 import { loadCurrentUpdateSetId, loadManagerContents, loadManagerCounts, loadManagerSets, searchManagerContents } from './lib/api.js';
-import { buildRecordUrl, instanceOrigin, isSysId, recordFromUrl } from './lib/urls.js';
+import { buildNewRecordUrl, buildRecordUrl, instanceOrigin, isSysId, recordFromUrl } from './lib/urls.js';
 
 const managerUrl = chrome.runtime.getURL('src/ui/update-set-manager.html');
 const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents', 'guss:manager-search-contents'];
@@ -140,6 +140,13 @@ async function handlePanel(message, fromManager) {
       message.targetSysId, { standalone: opensSet });
     await chrome.tabs.update(target.tabId, { active: true });
     if (target.windowId !== tab.windowId) await chrome.windows.update(target.windowId, { focused: true });
+    return;
+  }
+
+  if (!fromManager && message.type === 'guss:new-record') {
+    const url = buildNewRecordUrl(origin, message.tableName);
+    if (!url) throw new Error('Invalid table name.');
+    await chrome.tabs.create({ windowId: tab.windowId, url });
     return;
   }
 
