@@ -23,8 +23,8 @@
   "commands": {
     "_execute_action": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Period",
-        "mac": "MacCtrl+Shift+Period"
+        "default": "Ctrl+Shift+8",
+        "mac": "MacCtrl+Shift+8"
       }
     }
   },

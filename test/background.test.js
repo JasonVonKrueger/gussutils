@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const origin = 'https://dev.service-now.com';
-const panelUrl = 'chrome-extension://guss/src/sidepanel/index.html?windowId=1';
+const panelUrl = 'chrome-extension://guss/src/ui/index.html?windowId=1';
 
 test('a record tab can use another signed-in tab and recover when that tab closes', async () => {
   const tabs = [
@@ -86,7 +86,7 @@ test('a record tab can use another signed-in tab and recover when that tab close
     assert.deepEqual(probes.splice(0), [1, 4]);
     assert.deepEqual(await send('guss:get', 4, { path: '/api/now/table/sys_update_set' }), { data: { result: [] } });
     assert.deepEqual(probes.splice(0), [4, 4]);
-    const managerUrl = 'chrome-extension://guss/src/sidepanel/update-set-manager.html?tabId=1';
+    const managerUrl = 'chrome-extension://guss/src/ui/update-set-manager.html?tabId=1';
     assert.deepEqual(await send('guss:manager-switch', 1, { updateSetId }, managerUrl),
       { data: { status: 200 } });
     assert.deepEqual(effects, [['switch', 4, updateSetId], ['reload', 1]]);

@@ -148,6 +148,16 @@ li ul { margin: 2px 0 4px 12px; padding-left: 6px; border-left: 1px solid var(--
   background: transparent;
   text-align: left;
 }
+/* Compact tree rows: 13px text on 24px rows, no gap between rows. */
+#tree { font-size: 13px; }
+#tree li ul { margin: 0 0 0 12px; }
+#tree .row {
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 20px;
+}
 .row:hover { background: var(--hover); }
 .row[aria-current="true"] { background: var(--selected); }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

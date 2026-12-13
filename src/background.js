@@ -1,11 +1,11 @@
 import { loadCurrentUpdateSetId, loadManagerContents, loadManagerCounts, loadManagerSets, searchManagerContents } from './lib/api.js';
 import { buildRecordUrl, instanceOrigin, isSysId, recordFromUrl } from './lib/urls.js';
 
-const managerUrl = chrome.runtime.getURL('src/sidepanel/update-set-manager.html');
+const managerUrl = chrome.runtime.getURL('src/ui/update-set-manager.html');
 const managerReads = ['guss:manager-list', 'guss:manager-counts', 'guss:manager-contents', 'guss:manager-search-contents'];
 const managerMessages = [...managerReads, 'guss:create-update-set', 'guss:manager-switch',
   'guss:open-update-set', 'guss:open-record'];
-const panelUrl = chrome.runtime.getURL('src/sidepanel/index.html');
+const panelUrl = chrome.runtime.getURL('src/ui/index.html');
 const openingWindows = new Map();
 const framePrefix = (tabId) => 'guss:frame:' + tabId + ':';
 

@@ -164,7 +164,7 @@ test('manager counts all customer updates and keeps deleted updates in paginated
     const [table, params] = inspect(path);
     assert.equal(table, '/api/now/table/sys_update_xml');
     assert.equal(params.sysparm_offset, String(MANAGER_PAGE_SIZE));
-    assert.equal(params.sysparm_query, 'update_set=' + setId + '^ORDERBYDESCsys_updated_on^ORDERBYsys_id');
+    assert.equal(params.sysparm_query, 'update_set=' + setId + '^ORDERBYtype^ORDERBYtarget_name^ORDERBYsys_id');
     return { result: Array(MANAGER_PAGE_SIZE + 1).fill(deleted) };
   }, setId, MANAGER_PAGE_SIZE);
   assert.equal(contents.more, true);
@@ -184,7 +184,7 @@ test('manager searches Global update set payloads and filters the selected set c
   await loadManagerContents(async (path) => {
     const [, params] = inspect(path);
     assert.equal(params.sysparm_query, 'update_set=' + setId +
-      '^payloadCONTAINShello&world^ORDERBYDESCsys_updated_on^ORDERBYsys_id');
+      '^payloadCONTAINShello&world^ORDERBYtype^ORDERBYtarget_name^ORDERBYsys_id');
     return { result: [] };
   }, setId, 0, 'hello&world');
   await assert.rejects(searchManagerContents(assert.fail, 'abc^ORname=test'), /without carets/);

@@ -70,7 +70,7 @@ test('the popup follows ServiceNow tabs in its source window', async () => {
   };
 
   try {
-    await import('../src/sidepanel/panel.js');
+    await import('../src/ui/panel.js');
     await setImmediate();
     assert.deepEqual(messages, []);
 

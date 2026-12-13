@@ -350,7 +350,7 @@ bindMenuAction('#manage-update-sets', async () => {
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   const origin = instanceOrigin(tab?.pendingUrl || tab?.url);
   if (!origin) throw new Error('Open a signed-in ServiceNow tab to manage update sets.');
-  const url = chrome.runtime.getURL('src/sidepanel/update-set-manager.html');
+  const url = chrome.runtime.getURL('src/ui/update-set-manager.html');
   const [parent, owner] = await Promise.all([chrome.windows.get(windowId), chrome.windows.getCurrent()]);
   await openPopup(url + '?' + new URLSearchParams({ tabId: tab.id, origin, ownerWindowId: owner.id }),
     Math.min(900, (parent.height || 900) - 80), 1200);

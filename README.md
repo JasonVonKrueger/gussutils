@@ -8,7 +8,7 @@ GUSS is a Manifest V3 browser extension for working with local ServiceNow update
 2. Turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
 3. Sign in to your instance on `*.service-now.com`. With that tab active, click the GUSS toolbar icon to open the file tree in a separate window. Refresh the ServiceNow tab if it was already open when you loaded the extension.
 
-Press **Ctrl+Shift+.** on a ServiceNow tab to open or focus the GUSS window. You can change the shortcut at `chrome://extensions/shortcuts`.
+Press **Ctrl+Shift+8** on a ServiceNow tab to open or focus the GUSS window. You can change the shortcut at `chrome://extensions/shortcuts`.
 
 Load the project folder directly. There is no build step. The extension has not been tested in Edge.
 
@@ -30,7 +30,7 @@ npm test
 ```
 
 - `manifest.json` defines the extension, its permissions, and the toolbar action and shortcut.
-- `src/sidepanel/` contains the panel, search dialog, update set picker, and manager.
+- `src/ui/` contains the file tree window, search dialog, update set picker, and manager.
 - `src/background.js` coordinates tabs and routes requests to the ServiceNow session.
 - `src/content/` contains the signed-in page probe and request bridge.
 - `src/lib/` contains the ServiceNow queries, record URLs, and artifact tree logic.

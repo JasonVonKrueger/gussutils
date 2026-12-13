@@ -50,7 +50,7 @@ const OVERLAP_PARALLEL_REQUESTS = 4;
 export async function loadUpdateSetOverlaps(request, updateSetId) {
   if (!isSysId(updateSetId)) throw new Error('Invalid update set ID.');
   const sourceId = updateSetId.toLowerCase();
-  // Check the same customer update files shown in the sidebar tree.
+  // Check the same customer update files shown in the file tree.
   const [{ result: sourceRows = [] }, { result: globalSets = [] }] = await Promise.all([
     request(tablePath('sys_update_xml', {
       sysparm_no_count: 'true',
@@ -217,7 +217,7 @@ export async function loadManagerContents(request, updateSetId, offset, term = '
     sysparm_limit: MANAGER_PAGE_SIZE + 1,
     sysparm_offset: offset,
     sysparm_query: 'update_set=' + updateSetId + (term ? '^' + payloadFilter(term) : '') +
-      '^ORDERBYDESCsys_updated_on^ORDERBYsys_id',
+      '^ORDERBYtype^ORDERBYtarget_name^ORDERBYsys_id',
     sysparm_fields: 'sys_id,type,target_name,name,action,sys_updated_on'
   }));
   const records = data.result || [];
