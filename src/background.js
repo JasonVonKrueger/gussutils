@@ -9,6 +9,9 @@ const panelUrl = chrome.runtime.getURL('src/ui/index.html');
 const openingWindows = new Map();
 const framePrefix = (tabId) => 'guss:frame:' + tabId + ':';
 
+// The extension's own open pages. Unlike tab URLs, these need no "tabs" permission.
+const extensionTabs = () => chrome.runtime.getContexts({ contextTypes: ['TAB'] });
+
 async function registerFrame(sender) {
   const origin = instanceOrigin(sender.url);
   if (!origin || !sender.tab || !sender.documentId) return;
@@ -228,9 +231,9 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 chrome.windows.onRemoved.addListener(async (windowId) => {
   try {
-    const tabs = await chrome.tabs.query({ windowType: 'popup' });
-    const managers = tabs.filter((tab) => {
-      const [page, query] = (tab.pendingUrl || tab.url || '').split('?');
+    const pages = await extensionTabs();
+    const managers = pages.filter((tab) => {
+      const [page, query] = (tab.documentUrl || '').split('?');
       return page === managerUrl && new URLSearchParams(query).get('ownerWindowId') === String(windowId);
     });
     await Promise.allSettled([...new Set(managers.map((tab) => tab.windowId))]
@@ -242,13 +245,13 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
 
 async function openFileTree(windowId, incognito) {
   const url = panelUrl + '?' + new URLSearchParams({ windowId });
-  const tabs = await chrome.tabs.query({ windowType: 'popup' });
-  const existing = tabs.find((tab) => (tab.pendingUrl || tab.url) === url && tab.incognito === incognito);
+  const pages = await extensionTabs();
+  const existing = pages.find((tab) => tab.documentUrl === url && tab.incognito === Boolean(incognito));
   if (existing) {
     await chrome.windows.update(existing.windowId, { focused: true });
     return;
   }
-  await chrome.windows.create({ url, type: 'popup', width: 480, height: 720, incognito });
+  await chrome.windows.create({ url, type: 'popup', width: 350, height: 720, incognito });
 }
 
 chrome.action.onClicked.addListener(async (tab) => {

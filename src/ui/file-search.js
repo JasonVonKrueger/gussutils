@@ -14,6 +14,7 @@ function excerpt(payload, term) {
 export function setupFileSearch() {
   const quickForm = document.querySelector('#quick-file-search');
   const quickQuery = document.querySelector('#quick-file-query');
+  const quickMode = document.querySelector('#quick-file-mode');
   const trigger = document.querySelector('#search-files');
   const dialog = document.querySelector('#file-search-dialog');
   const scope = document.querySelector('#file-search-set');
@@ -113,9 +114,12 @@ export function setupFileSearch() {
     if (!context || dialog.open) return;
     scope.textContent = context.name;
     input.value = quickQuery.value.trim();
-    mode.value = 'name';
+    mode.value = quickMode.value;
     dialog.showModal();
     search();
+  });
+  quickMode.addEventListener('change', () => {
+    quickQuery.placeholder = quickMode.value === 'content' ? 'Search file contents…' : 'Search file names…';
   });
   input.addEventListener('input', search);
   mode.addEventListener('change', search);
@@ -128,6 +132,7 @@ export function setupFileSearch() {
       context = next;
       trigger.disabled = !next;
       quickQuery.disabled = !next;
+      quickMode.disabled = !next;
       if (!next) {
         cancelSearch();
         if (dialog.open) dialog.close();

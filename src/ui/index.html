@@ -22,8 +22,11 @@
           <button id="about-button" type="button" aria-haspopup="dialog">About</button>
         </div>
       </details>
-      <h1>GUSS</h1>
       <form id="quick-file-search" role="search" aria-label="Current update set">
+        <select id="quick-file-mode" aria-label="Search by" disabled>
+          <option value="name">Name</option>
+          <option value="content">Contents</option>
+        </select>
         <button id="search-files" class="icon-button" type="submit" aria-label="Search current update set"
           title="Search current update set" aria-haspopup="dialog" disabled>
           <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -31,7 +34,7 @@
             <path d="m12.5 12.5 4 4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
           </svg>
         </button>
-        <input id="quick-file-query" type="search" placeholder="Search files…"
+        <input id="quick-file-query" type="search" placeholder="Search file names…"
           aria-label="Search current update set files" autocomplete="off" maxlength="200" disabled>
       </form>
     </div>

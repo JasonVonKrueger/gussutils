@@ -252,6 +252,7 @@ async function load({ refresh = false } = {}) {
     tree.replaceChildren(...nodes.map((node) => renderNode(node, context)));
     void updateOpenTabs();
     setName.textContent = info.name;
+    setName.title = info.name;
     openSet.onclick = async () => {
       try {
         await call(context.tab, origin, 'guss:open-update-set', { targetSysId: updateSetId });
@@ -305,8 +306,8 @@ reconnect.addEventListener('click', async () => {
 const panelMenu = document.querySelector('#panel-menu');
 const menuToggle = panelMenu.querySelector('summary');
 async function openPopup(url, height, maxWidth = 680) {
-  const tabs = await chrome.tabs.query({});
-  const existing = tabs.find((tab) => (tab.pendingUrl || tab.url) === url);
+  const pages = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
+  const existing = pages.find((page) => page.documentUrl === url);
   if (existing) {
     await chrome.windows.update(existing.windowId, { focused: true });
     return;

@@ -27,7 +27,11 @@ test('a record tab can use another signed-in tab and recover when that tab close
   const popups = [];
 
   globalThis.chrome = {
-    runtime: { id: 'guss', getURL: (path) => 'chrome-extension://guss/' + path, onMessage: { addListener: (fn) => { onMessage = fn; } } },
+    runtime: {
+      getContexts: async () => popups.map(({ windowId, url, incognito }) =>
+        ({ contextType: 'TAB', windowId, documentUrl: url, incognito: Boolean(incognito) })),
+      id: 'guss', getURL: (path) => 'chrome-extension://guss/' + path, onMessage: { addListener: (fn) => { onMessage = fn; } }
+    },
     action: { onClicked: { addListener: (fn) => { onClick = fn; } } },
     storage: { session: { get: async () => frames } },
     windows: {
@@ -47,7 +51,7 @@ test('a record tab can use another signed-in tab and recover when that tab close
         return tab;
       },
       get: async (id) => tabs.find((tab) => tab.id === id),
-      query: async ({ windowType }) => windowType === 'popup' ? popups : tabs,
+      query: async () => tabs,
       update: async (id, options) => { effects.push(['activate', id, options]); },
       onRemoved: { addListener() {} },
       reload: async (id) => { effects.push(['reload', id]); },
@@ -75,7 +79,7 @@ test('a record tab can use another signed-in tab and recover when that tab close
     await Promise.all([onClick(tabs[0]), onClick(tabs[0])]);
     await onClick(tabs[0]);
     assert.deepEqual(effects.splice(0), [
-      ['create-window', { url: panelUrl, type: 'popup', width: 480, height: 720, incognito: undefined }],
+      ['create-window', { url: panelUrl, type: 'popup', width: 350, height: 720, incognito: undefined }],
       ['focus-window', 9, { focused: true }]
     ]);
     const send = (type, tabId, fields, url = panelUrl) => new Promise((resolve) => {

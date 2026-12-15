@@ -98,12 +98,17 @@ header {
 .menu-items button:disabled { color: var(--muted); cursor: default; }
 .menu-items hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 
-h1 { margin: 0; font-size: 16px; }
 h2 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 #set-heading:not([hidden]) {
   display: flex;
   align-items: baseline;
   gap: 4px;
+}
+#set-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #open-set {
   flex: none;
@@ -149,8 +154,8 @@ li ul { margin: 2px 0 4px 12px; padding-left: 6px; border-left: 1px solid var(--
   background: transparent;
   text-align: left;
 }
-/* Compact tree rows: 13px text on 24px rows, no gap between rows. */
-#tree { font-size: 13px; }
+/* Compact tree rows: 12px text on 24px rows, no gap between rows. */
+#tree { font-size: 12px; }
 #tree li ul { margin: 0 0 0 12px; }
 #tree .row {
   align-items: center;
@@ -197,28 +202,45 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); o
 }
 .icon-button:enabled:hover { background: var(--hover); }
 .icon-button:disabled { color: var(--muted); opacity: .55; cursor: default; }
+/* Search box with a Name/Contents dropdown, like the manager's search. */
 #quick-file-search {
-  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1;
   min-width: 0;
-}
-#quick-file-query {
-  width: 100%;
-  padding: 5px 8px 5px 34px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--panel-2);
+}
+#quick-file-mode {
+  flex: none;
+  align-self: stretch;
+  padding: 4px 6px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 6px 0 0 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+}
+#quick-file-mode:disabled, #quick-file-query:disabled { opacity: .55; }
+#search-files {
+  flex: none;
+  min-width: 28px;
+  min-height: 0;
+  margin-left: 2px;
+}
+#quick-file-query {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px 5px 2px;
+  border: 0;
+  border-radius: 0 6px 6px 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
 }
 #quick-file-query::placeholder { color: var(--muted); }
-#quick-file-query:disabled { opacity: .55; }
-#search-files {
-  position: absolute;
-  inset: 2px auto 2px 2px;
-  min-width: 28px;
-  min-height: 0;
-}
 #file-search-dialog, #new-file-dialog, #about-dialog {
   width: min(470px, calc(100% - 20px));
   max-height: min(620px, calc(100% - 20px));
