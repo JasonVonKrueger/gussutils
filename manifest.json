@@ -4,13 +4,13 @@
   "version": "0.1.0",
   "description": "Browse the current ServiceNow update set and open its records.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage"],
+  "permissions": ["storage", "tabGroups"],
   "host_permissions": ["https://*.service-now.com/*"],
   "icons": {
     "16": "src/icons/guss-16.png",
     "32": "src/icons/guss-32.png",
     "48": "src/icons/guss-48.png",
-    "128": "src/icons/guss-128.png"
+    "128": "src/icons/guss-store-128.png"
   },
   "action": {
     "default_title": "Open Global Update Set Studio",

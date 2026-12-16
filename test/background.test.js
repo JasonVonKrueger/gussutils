@@ -25,6 +25,9 @@ test('a record tab can use another signed-in tab and recover when that tab close
   let onClick;
   let onWindowRemoved;
   const popups = [];
+  const groups = [];
+  const grouped = [];
+  let nextTabId = 6;
 
   globalThis.chrome = {
     runtime: {
@@ -43,10 +46,22 @@ test('a record tab can use another signed-in tab and recover when that tab close
       remove: async (id) => { effects.push(['close-window', id]); },
       onRemoved: { addListener: (fn) => { onWindowRemoved = fn; } }
     },
+    tabGroups: {
+      query: async ({ windowId, title }) => groups.filter(g => g.windowId === windowId && g.title === title),
+      update: async (id, changes) => Object.assign(groups.find(g => g.id === id), changes)
+    },
     tabs: {
+      group: async ({ tabIds, groupId, createProperties }) => {
+        if (createProperties) {
+          groupId = groups.length + 10;
+          groups.push({ id: groupId, ...createProperties });
+        }
+        grouped.push([tabIds, groupId]);
+        return groupId;
+      },
       create: async (options) => {
         effects.push(['create', options]);
-        const tab = { id: 6, windowId: options.windowId, pendingUrl: options.url };
+        const tab = { id: nextTabId++, windowId: options.windowId, pendingUrl: options.url };
         tabs.push(tab);
         return tab;
       },
@@ -55,7 +70,10 @@ test('a record tab can use another signed-in tab and recover when that tab close
       update: async (id, options) => { effects.push(['activate', id, options]); },
       onRemoved: { addListener() {} },
       reload: async (id) => { effects.push(['reload', id]); },
-      sendMessage: async (id, message, { documentId }) => {
+      sendMessage: async (id, message, { documentId, frameId }) => {
+        if (message.type === 'guss:screen-bounds' && frameId === 0 && message.origin === origin) {
+          return { data: { left: -1440, top: 25, height: 900 } };
+        }
         assert.equal(documentId, 'doc-' + id);
         probes.push(id);
         if (message.type === 'guss:bridge-switch') {
@@ -79,8 +97,8 @@ test('a record tab can use another signed-in tab and recover when that tab close
     await Promise.all([onClick(tabs[0]), onClick(tabs[0])]);
     await onClick(tabs[0]);
     assert.deepEqual(effects.splice(0), [
-      ['create-window', { url: panelUrl, type: 'popup', width: 350, height: 720, incognito: undefined }],
-      ['focus-window', 9, { focused: true }]
+      ['create-window', { url: panelUrl, type: 'popup', width: 350, height: 850, left: -1440, top: 25, incognito: undefined }],
+      ['focus-window', 9, { focused: true, left: -1440, top: 25 }]
     ]);
     const send = (type, tabId, fields, url = panelUrl) => new Promise((resolve) => {
       assert.equal(onMessage({ type, tabId, origin, ...fields }, { id: 'guss', url }, resolve), true);
@@ -136,6 +154,20 @@ test('a record tab can use another signed-in tab and recover when that tab close
       ['create', { windowId: 1, url: newSetUrl + '&sysparm_query=application%3Dglobal' }],
       ['create', { windowId: 1, url: origin + '/sys_script_include.do?sys_id=-1&sysparm_stack=no' }]
     ]);
+    assert.deepEqual(groups, [{ id: 10, windowId: 1, title: 'GUSS' }]);
+    assert.deepEqual(grouped, [[8, 10]]);
+    const openFile = (targetSysId, url) => send('guss:open-record', 1,
+      { tableName: 'sys_script', targetSysId }, url);
+    assert.deepEqual(await openFile(userId, managerUrl), { data: null });
+    assert.deepEqual(grouped.at(-1), [9, 10]);
+    tabs.push({ id: 20, windowId: 2, url: origin + '/sys_script.do?sys_id=' + updateSetId });
+    await openFile(updateSetId);
+    assert.deepEqual(grouped.at(-1), [20, 11]);
+    assert.deepEqual(groups[1], { id: 11, windowId: 2, title: 'GUSS' });
+    groups.length = 0;
+    await Promise.all([openFile('c'.repeat(32)), openFile('d'.repeat(32))]);
+    assert.equal(groups.length, 1);
+    assert.deepEqual(grouped.slice(-2).map(pair => pair[1]), [10, 10]);
     popups.push(
       { windowId: 10, url: managerUrl + '&ownerWindowId=9' },
       { windowId: 11, url: managerUrl + '&ownerWindowId=8' },

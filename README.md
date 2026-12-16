@@ -14,6 +14,8 @@ Load the project folder directly. There is no build step. The extension has not 
 
 ## Use the file tree
 
+GUSS creates or reuses a **GUSS** tab group in each Chrome window for files you open or create. If a file is already open, GUSS moves its tab into that window’s GUSS group, even if it belonged to another group. Pinned tabs and update set pages stay where they are.
+
 - **Browse files.** Expand an artifact group and select a file to open its underlying ServiceNow record. The arrow beside the update set name opens the update set record itself.
 - **Search the current update set.** Type in **Search files…**, then press Enter or click the magnifying glass. The dialog searches by file name or artifact type. Select **File contents** and enter at least three characters to search the stored update XML, including script text. Matching results can show a snippet.
 - **Create a file.** Choose **New file…** from the hamburger menu, then pick a type. A blank form for it opens in a new tab, and ServiceNow saves the record to your current update set when you submit it. GUSS warns you if your current application isn't Global, since the record would go to that application's update set. Choose **Edit types** to add a type (a label and a table name), remove or reorder types, or reset to the built-in list. Your list is saved to your Chrome profile and is the same on every instance.

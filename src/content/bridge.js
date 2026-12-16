@@ -28,6 +28,9 @@
   }
 
   async function handle(message) {
+    if (message.type === 'guss:screen-bounds') {
+      return { left: screen.availLeft, top: screen.availTop, height: screen.availHeight };
+    }
     const reading = message.type === 'guss:bridge-get' &&
       typeof message.path === 'string' && (tablePathPattern.test(message.path) || updateCountsPath.test(message.path));
     const switching = message.type === 'guss:bridge-switch' &&

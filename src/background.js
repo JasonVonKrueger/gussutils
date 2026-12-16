@@ -76,6 +76,25 @@ async function findReadContext(tab, origin, activeFrames) {
 
 const openingRecords = new Map();
 
+// Serialize lookup and naming so rapid opens cannot create duplicate groups.
+let grouping = Promise.resolve();
+function groupFileTab({ id, windowId, pinned }) {
+  if (pinned) return;
+  grouping = grouping.then(async () => {
+    const [group] = await chrome.tabGroups.query({ windowId, title: 'GUSS' });
+    if (group) {
+      await chrome.tabs.group({ tabIds: id, groupId: group.id });
+    } else {
+      const groupId = await chrome.tabs.group({ tabIds: id, createProperties: { windowId } });
+      await chrome.tabGroups.update(groupId, { title: 'GUSS' });
+    }
+  }).catch((error) => {
+    // A grouping failure should never prevent the user from opening a file.
+    console.warn('GUSS could not group the file tab', error);
+  });
+  return grouping;
+}
+
 async function prepareRecordTab(tab, origin, tableName, targetSysId, { standalone = false } = {}) {
   const url = buildRecordUrl(origin, tableName, targetSysId, { standalone });
   if (!url) throw new Error('Unable to derive target table/sys_id from this update XML record.');
@@ -103,12 +122,13 @@ async function prepareRecordTab(tab, origin, tableName, targetSysId, { standalon
       });
       const matchingShells = await Promise.all(shells.map(async (candidate) => {
         const frames = await inspectFrames(candidate.id, origin);
-        return frames.some(({ form }) => form.tableName === tableName &&
+        return frames.some(({ form }) => form?.tableName === tableName &&
           form.targetSysId.toLowerCase() === targetSysId.toLowerCase()) ? candidate : null;
       }));
       existing = matchingShells.find(Boolean);
     }
     const target = existing ?? await chrome.tabs.create({ windowId: tab.windowId, url, active: false });
+    if (!standalone) await groupFileTab(target);
     return { tabId: target.id, windowId: target.windowId };
   })();
   openingRecords.set(key, opening);
@@ -149,7 +169,8 @@ async function handlePanel(message, fromManager) {
   if (!fromManager && message.type === 'guss:new-record') {
     const url = buildNewRecordUrl(origin, message.tableName);
     if (!url) throw new Error('Invalid table name.');
-    await chrome.tabs.create({ windowId: tab.windowId, url });
+    const created = await chrome.tabs.create({ windowId: tab.windowId, url });
+    await groupFileTab(created);
     return;
   }
 
@@ -243,20 +264,27 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   }
 });
 
-async function openFileTree(windowId, incognito) {
+async function openFileTree({ id, windowId, incognito }, origin) {
   const url = panelUrl + '?' + new URLSearchParams({ windowId });
   const pages = await extensionTabs();
   const existing = pages.find((tab) => tab.documentUrl === url && tab.incognito === Boolean(incognito));
+  // Tabs loaded before installation may not have the content script yet.
+  const { data } = await chrome.tabs.sendMessage(id, { type: 'guss:screen-bounds', origin },
+    { frameId: 0 }).catch(() => ({})) ?? {};
+  const position = Number.isInteger(data?.left) && Number.isInteger(data?.top)
+    ? { left: data.left, top: data.top } : {};
   if (existing) {
-    await chrome.windows.update(existing.windowId, { focused: true });
+    await chrome.windows.update(existing.windowId, { focused: true, ...position });
     return;
   }
-  await chrome.windows.create({ url, type: 'popup', width: 350, height: 720, incognito });
+  const height = Math.min(850, data?.height || 850);
+  await chrome.windows.create({ url, type: 'popup', width: 350, height, ...position, incognito });
 }
 
 chrome.action.onClicked.addListener(async (tab) => {
-  if (!instanceOrigin(tab.pendingUrl || tab.url) || openingWindows.has(tab.windowId)) return;
-  const opening = openFileTree(tab.windowId, tab.incognito);
+  const origin = instanceOrigin(tab.pendingUrl || tab.url);
+  if (!origin || openingWindows.has(tab.windowId)) return;
+  const opening = openFileTree(tab, origin);
   openingWindows.set(tab.windowId, opening);
   try {
     await opening;
